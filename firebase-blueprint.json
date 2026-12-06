@@ -1,0 +1,269 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user account for Wudu Cafe (Customer, Admin, or Rider).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["CUSTOMER", "ADMIN", "RIDER"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "phone", "role", "createdAt", "updatedAt"]
+    },
+    "DeliveryAddress": {
+      "title": "DeliveryAddress",
+      "description": "Saved customer delivery address.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "subCity": { "type": "string" },
+        "streetDetails": { "type": "string" },
+        "landmark": { "type": "string" },
+        "phone": { "type": "string" },
+        "defaultAddress": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "subCity", "streetDetails", "landmark", "phone", "defaultAddress", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Wudu Cafe administrator record.",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "email", "displayName", "createdAt"]
+    },
+    "DeliveryPersonnel": {
+      "title": "DeliveryPersonnel",
+      "description": "Registered delivery rider profile and live duty status.",
+      "type": "object",
+      "properties": {
+        "riderId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "vehicleType": { "type": "string", "enum": ["MOTORCYCLE", "BICYCLE", "ON_FOOT"] },
+        "plateNumber": { "type": "string" },
+        "dutyStatus": { "type": "string", "enum": ["AVAILABLE", "ON_DELIVERY", "OFFLINE"] },
+        "activeDeliveriesCount": { "type": "integer" },
+        "totalCompletedDeliveries": { "type": "integer" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["riderId", "name", "phone", "vehicleType", "plateNumber", "dutyStatus", "activeDeliveriesCount", "totalCompletedDeliveries", "approved", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Cafe menu category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "displayOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "displayOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Menu item offered by Wudu Cafe.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "priceEtb": { "type": "number" },
+        "prepTimeMinutes": { "type": "integer" },
+        "imageKey": { "type": "string" },
+        "imageBase64": { "type": "string", "description": "Optional compressed JPEG food photo encoded as Base64." },
+        "active": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "categoryName", "name", "description", "priceEtb", "prepTimeMinutes", "imageKey", "active", "featured", "ratingAvg", "ratingCount", "createdAt", "updatedAt"]
+    },
+    "Promotion": {
+      "title": "Promotion",
+      "description": "Promo code and discount campaign.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "discountPercent": { "type": "integer" },
+        "minOrderEtb": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "description", "discountPercent", "minOrderEtb", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Connected food order shared across Customer, Admin, and Rider.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "deliveryAddressLabel": { "type": "string" },
+        "deliverySubCity": { "type": "string" },
+        "deliveryStreetDetails": { "type": "string" },
+        "deliveryLandmark": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotalEtb": { "type": "number" },
+        "deliveryFeeEtb": { "type": "number" },
+        "discountEtb": { "type": "number" },
+        "promoCode": { "type": "string" },
+        "totalEtb": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["TELEBIRR", "CBE", "CBE_BIRR"] },
+        "paymentReference": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "VERIFIED", "REJECTED"] },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] },
+        "riderId": { "type": "string" },
+        "riderName": { "type": "string" },
+        "riderVehicle": { "type": "string" },
+        "eligibleRiderUids": { "type": "array" },
+        "notes": { "type": "string" },
+        "reviewed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "customerId", "customerName", "customerPhone", "deliveryAddressLabel", "deliverySubCity", "deliveryStreetDetails", "deliveryLandmark", "items", "subtotalEtb", "deliveryFeeEtb", "discountEtb", "promoCode", "totalEtb", "paymentMethod", "paymentReference", "paymentStatus", "status", "riderId", "riderName", "riderVehicle", "eligibleRiderUids", "notes", "reviewed", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Payment verification record for Telebirr, CBE, or CBE Birr.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "method": { "type": "string", "enum": ["TELEBIRR", "CBE", "CBE_BIRR"] },
+        "transactionRef": { "type": "string" },
+        "payerAccount": { "type": "string" },
+        "amountEtb": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING_VERIFICATION", "VERIFIED", "REJECTED"] },
+        "verifiedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "orderNumber", "customerId", "customerName", "method", "transactionRef", "payerAccount", "amountEtb", "status", "verifiedBy", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer rating and review for a completed order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "customerId", "customerName", "rating", "comment", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Order and delivery status update notification for a Customer or Rider.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderStatus": { "type": "string" },
+        "targetPortal": { "type": "string", "enum": ["CUSTOMER", "RIDER", "ADMIN"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "orderId", "orderStatus", "read", "createdAt"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Real-time operational notification sent to Wudu Cafe Admin from Customers and Riders.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderStatus": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["ORDER_PLACED", "ORDER_CANCELLED", "ORDER_PICKED_UP", "ORDER_DELIVERED", "REVIEW_SUBMITTED", "RIDER_DUTY", "PAYMENT_SUBMITTED"] },
+        "senderId": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["CUSTOMER", "RIDER", "ADMIN"] },
+        "targetPortal": { "type": "string", "enum": ["ADMIN"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "orderId", "orderStatus", "eventType", "senderId", "senderRole", "targetPortal", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User account profiles isolated by UID."
+    },
+    "/users/{userId}/addresses/{addressId}": {
+      "schema": { "$ref": "#/entities/DeliveryAddress" },
+      "description": "Private customer delivery addresses."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time order and delivery status notifications per Customer or Rider."
+    },
+    "/admin_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "Real-time operational alerts for Wudu Cafe Admins from Customer and Rider actions."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized cafe administrators."
+    },
+    "/delivery_personnel/{riderId}": {
+      "schema": { "$ref": "#/entities/DeliveryPersonnel" },
+      "description": "Registered delivery riders and their live duty status."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Cafe menu categories."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Cafe menu items."
+    },
+    "/promotions/{promotionId}": {
+      "schema": { "$ref": "#/entities/Promotion" },
+      "description": "Active promotions and coupon codes."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Live connected orders linking Customer, Admin, and Rider."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Payment verification records for Telebirr, CBE, and CBE Birr."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer reviews for delivered orders."
+    }
+  }
+}

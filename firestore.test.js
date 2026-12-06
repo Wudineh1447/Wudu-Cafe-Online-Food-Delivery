@@ -1,0 +1,424 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const CUSTOMER_UID = "customer_123";
+const OTHER_CUSTOMER_UID = "customer_999";
+const RIDER_UID = "rider_456";
+const ADMIN_EMAIL = "wudinehlakew@gmail.com";
+const ADMIN_UID = "admin_owner_001";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated users cannot read or write any Wudu Cafe collection", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("products").where("active", "==", true).get());
+  await assertFails(unauthDb.collection("orders").where("customerId", "==", CUSTOMER_UID).get());
+  await assertFails(
+    unauthDb.collection("users").doc(CUSTOMER_UID).set({
+      userId: CUSTOMER_UID,
+      displayName: "Guest",
+      email: "guest@example.com",
+      phone: "0911000000",
+      role: "CUSTOMER",
+      createdAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("Customer profile prevents role self-escalation and protects PII", async () => {
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID, {
+    email: "abebe@example.com",
+    email_verified: true,
+  }).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  // Self-escalation to ADMIN must fail
+  await assertFails(
+    custDb.collection("users").doc(CUSTOMER_UID).set({
+      userId: CUSTOMER_UID,
+      displayName: "Abebe",
+      email: "abebe@example.com",
+      phone: "0911223344",
+      role: "ADMIN",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid CUSTOMER creation succeeds
+  await assertSucceeds(
+    custDb.collection("users").doc(CUSTOMER_UID).set({
+      userId: CUSTOMER_UID,
+      displayName: "Abebe",
+      email: "abebe@example.com",
+      phone: "0911223344",
+      role: "CUSTOMER",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Other customer cannot read Abebe's profile or addresses
+  await assertFails(otherDb.collection("users").doc(CUSTOMER_UID).get());
+  await assertFails(otherDb.collection("users").doc(CUSTOMER_UID).collection("addresses").get());
+});
+
+test("Connected Order Lifecycle: Customer creates -> Admin confirms & marks Ready -> Rider picks up & delivers", async () => {
+  const now = new Date(Date.now() - 5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("delivery_personnel").doc(RIDER_UID).set({
+      riderId: RIDER_UID,
+      name: "Dawit Rider",
+      phone: "0912345678",
+      vehicleType: "MOTORCYCLE",
+      plateNumber: "AA-3-4512",
+      dutyStatus: "AVAILABLE",
+      activeDeliveriesCount: 0,
+      totalCompletedDeliveries: 12,
+      approved: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+
+  const orderId = "order_1001";
+  const orderPayload = {
+    orderNumber: "WUDU-1001",
+    customerId: CUSTOMER_UID,
+    customerName: "Abebe Kebede",
+    customerPhone: "0911223344",
+    deliveryAddressLabel: "Home",
+    deliverySubCity: "Bole",
+    deliveryStreetDetails: "Cameroon St, Bldg 4",
+    deliveryLandmark: "Near Edna Mall",
+    items: [
+      {
+        productId: "prod_jebena",
+        productName: "Jebena Buna",
+        unitPriceEtb: 85.0,
+        quantity: 2,
+        lineTotalEtb: 170.0,
+        notes: "Extra cardamom",
+      },
+    ],
+    subtotalEtb: 170.0,
+    deliveryFeeEtb: 40.0,
+    discountEtb: 0.0,
+    promoCode: "",
+    totalEtb: 210.0,
+    paymentMethod: "TELEBIRR",
+    paymentReference: "TB-98431204",
+    paymentStatus: "PENDING_VERIFICATION",
+    status: "PENDING",
+    riderId: "",
+    riderName: "",
+    riderVehicle: "",
+    eligibleRiderUids: [],
+    notes: "Call on arrival",
+    reviewed: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Customer creates order
+  await assertSucceeds(custDb.collection("orders").doc(orderId).set(orderPayload));
+
+  // Unfiltered list or another customer reading order fails
+  await assertFails(otherDb.collection("orders").doc(orderId).get());
+  await assertFails(custDb.collection("orders").get());
+
+  // Customer filtered query succeeds
+  await assertSucceeds(custDb.collection("orders").where("customerId", "==", CUSTOMER_UID).get());
+
+  // Admin verifies payment & advances to READY_FOR_PICKUP with eligibleRiderUids
+  await assertSucceeds(
+    adminDb.collection("orders").doc(orderId).update({
+      paymentStatus: "VERIFIED",
+      status: "READY_FOR_PICKUP",
+      eligibleRiderUids: [RIDER_UID],
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Rider lists available pickups via aligned query
+  await assertSucceeds(
+    riderDb
+      .collection("orders")
+      .where("status", "==", "READY_FOR_PICKUP")
+      .where("eligibleRiderUids", "array-contains", RIDER_UID)
+      .get()
+  );
+
+  // Rider picks up order -> OUT_FOR_DELIVERY
+  await assertSucceeds(
+    riderDb.collection("orders").doc(orderId).update({
+      riderId: RIDER_UID,
+      riderName: "Dawit Rider",
+      riderVehicle: "Motorcycle",
+      status: "OUT_FOR_DELIVERY",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Rider delivers order -> DELIVERED
+  await assertSucceeds(
+    riderDb.collection("orders").doc(orderId).update({
+      status: "DELIVERED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Terminal state lock: Rider cannot mutate DELIVERED order
+  await assertFails(
+    riderDb.collection("orders").doc(orderId).update({
+      status: "CANCELLED",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Customer leaves review and marks order reviewed
+  await assertSucceeds(
+    custDb.collection("reviews").doc("rev_1001").set({
+      orderId,
+      customerId: CUSTOMER_UID,
+      customerName: "Abebe Kebede",
+      rating: 5,
+      comment: "Fast delivery and hot buna!",
+      createdAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(
+    custDb.collection("orders").doc(orderId).update({
+      reviewed: true,
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+
+test("Email spoofing test: unverified admin email is rejected", async () => {
+  const spoofDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  await assertFails(spoofDb.collection("orders").get());
+  await assertFails(spoofDb.collection("admin_notifications").get());
+});
+
+test("Multi-role notifications: Customer, Rider, and Admin receive process alerts with zero-trust isolation", async () => {
+  const now = new Date(Date.now() - 5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("delivery_personnel").doc(RIDER_UID).set({
+      riderId: RIDER_UID,
+      name: "Dawit Rider",
+      phone: "0912345678",
+      vehicleType: "MOTORCYCLE",
+      plateNumber: "AA-3-4512",
+      dutyStatus: "AVAILABLE",
+      activeDeliveriesCount: 0,
+      totalCompletedDeliveries: 12,
+      approved: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+
+  const orderId = "order_2001";
+  const batch = custDb.batch();
+  batch.set(custDb.collection("orders").doc(orderId), {
+    orderNumber: "WUDU-2001",
+    customerId: CUSTOMER_UID,
+    customerName: "Abebe Kebede",
+    customerPhone: "0911223344",
+    deliveryAddressLabel: "Home",
+    deliverySubCity: "Bole",
+    deliveryStreetDetails: "Cameroon St",
+    deliveryLandmark: "",
+    items: [{ productId: "p1", productName: "Buna", unitPriceEtb: 95.0, quantity: 1, lineTotalEtb: 95.0, notes: "" }],
+    subtotalEtb: 95.0,
+    deliveryFeeEtb: 45.0,
+    discountEtb: 0.0,
+    promoCode: "",
+    totalEtb: 140.0,
+    paymentMethod: "TELEBIRR",
+    paymentReference: "TB-2001",
+    paymentStatus: "PENDING_VERIFICATION",
+    status: "PENDING",
+    riderId: "",
+    riderName: "",
+    riderVehicle: "",
+    eligibleRiderUids: [],
+    notes: "",
+    reviewed: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+  batch.set(custDb.collection("users").doc(CUSTOMER_UID).collection("notifications").doc("n_cust_1"), {
+    title: "Order WUDU-2001 Received",
+    message: "Admin will confirm shortly.",
+    orderId,
+    orderStatus: "PENDING",
+    targetPortal: "CUSTOMER",
+    read: false,
+    createdAt: now,
+  });
+  batch.set(custDb.collection("admin_notifications").doc("n_admin_1"), {
+    title: "New Order WUDU-2001",
+    message: "Abebe Kebede placed an order via Telebirr.",
+    orderId,
+    orderStatus: "PENDING",
+    eventType: "ORDER_PLACED",
+    senderId: CUSTOMER_UID,
+    senderRole: "CUSTOMER",
+    targetPortal: "ADMIN",
+    read: false,
+    createdAt: now,
+  });
+  await assertSucceeds(batch.commit());
+
+  // Non-admin cannot read admin_notifications or spoof notifications for other users' orders
+  await assertFails(custDb.collection("admin_notifications").get());
+  await assertFails(riderDb.collection("admin_notifications").get());
+  await assertFails(
+    otherDb.collection("admin_notifications").doc("n_spoof").set({
+      title: "Fake Alert",
+      message: "Spoof",
+      orderId,
+      orderStatus: "PENDING",
+      eventType: "ORDER_PLACED",
+      senderId: OTHER_CUSTOMER_UID,
+      senderRole: "CUSTOMER",
+      targetPortal: "ADMIN",
+      read: false,
+      createdAt: now,
+    })
+  );
+
+  // Admin can list and mark admin notification as read
+  await assertSucceeds(adminDb.collection("admin_notifications").get());
+  await assertSucceeds(adminDb.collection("admin_notifications").doc("n_admin_1").update({ read: true }));
+
+  // Admin notifies Rider when order is READY_FOR_PICKUP
+  await assertSucceeds(
+    adminDb.collection("users").doc(RIDER_UID).collection("notifications").doc("n_rider_1").set({
+      title: "New Pickup Ready: WUDU-2001",
+      message: "Order ready for Bole delivery.",
+      orderId,
+      orderStatus: "READY_FOR_PICKUP",
+      targetPortal: "RIDER",
+      read: false,
+      createdAt: now,
+    })
+  );
+
+  // Rider reads own notification and notifies Admin on pickup
+  await assertSucceeds(riderDb.collection("users").doc(RIDER_UID).collection("notifications").get());
+  await assertSucceeds(
+    riderDb.collection("admin_notifications").doc("n_admin_2").set({
+      title: "Rider Picked Up WUDU-2001",
+      message: "Dawit Rider is heading to Bole.",
+      orderId,
+      orderStatus: "OUT_FOR_DELIVERY",
+      eventType: "ORDER_PICKED_UP",
+      senderId: RIDER_UID,
+      senderRole: "RIDER",
+      targetPortal: "ADMIN",
+      read: false,
+      createdAt: now,
+    })
+  );
+});
+
+test("Admin can upload and update food photos on products while oversized or non-admin uploads fail", async () => {
+  const now = new Date(Date.now() - 5000);
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const validPhotoPayload = {
+    categoryId: "cat_coffee",
+    categoryName: "Jebena & Coffee",
+    name: "Special Buna Photo",
+    description: "Freshly brewed traditional coffee",
+    priceEtb: 120.0,
+    prepTimeMinutes: 8,
+    imageKey: "coffee",
+    imageBase64: "ZmFrZV9qcGVnX2Jhc2U2NA==",
+    active: true,
+    featured: true,
+    ratingAvg: 4.9,
+    ratingCount: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertFails(custDb.collection("products").doc("prod_photo_1").set(validPhotoPayload));
+  await assertSucceeds(adminDb.collection("products").doc("prod_photo_1").set(validPhotoPayload));
+  await assertSucceeds(
+    adminDb.collection("products").doc("prod_photo_1").update({
+      imageBase64: "dXBkYXRlZF9waG90bw==",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    adminDb.collection("products").doc("prod_photo_1").update({
+      imageBase64: "a".repeat(450001),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+

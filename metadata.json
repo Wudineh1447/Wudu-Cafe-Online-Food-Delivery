@@ -1,0 +1,6 @@
+{
+  "name": "Wudu Cafe",
+  "description": "Smart online food ordering and delivery app for Wudu Cafe with connected Customer, Admin, and Rider dashboards and Telebirr, CBE, and CBE Birr payments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-wuducafe-68493a06-2998-4c48-9e81-3d4f57d70879</string>
+    <string name="recaptcha_site_key" translatable="false">6LfjGUAuAAAAACFYapmWdQ6xyOx3b4Ayng2GZvg7</string>
+</resources>
