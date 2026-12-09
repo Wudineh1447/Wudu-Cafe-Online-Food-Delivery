@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wudu Cafe — Smart Online Food Ordering & Delivery</title>
+  <meta name="description" content="Order fresh Ethiopian jebena buna, chechebsa, clubs, and fresh juices from Wudu Cafe. Pay with Telebirr, CBE, or CBE Birr and track delivery live." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Promo Strip -->
+    <div class="promo-strip">
+      <span>🇪🇹 Addis Ababa Delivery • Pay via <strong>Telebirr</strong>, <strong>CBE</strong> &amp; <strong>CBE Birr</strong> • Use code <strong>WUDU10</strong> for 10% OFF orders 250+ ETB</span>
+    </div>
+
+    <!-- Amazon-Style Main Header -->
+    <header class="site-header">
+      <div class="header-inner">
+        <button class="brand-btn" id="brandHomeBtn" type="button" aria-label="Wudu Cafe Home">
+          <span class="brand-mark" aria-hidden="true">☕</span>
+          <span class="brand-text">
+            <strong>WUDU CAFE</strong>
+            <small>Fresh Buna • Smart Delivery</small>
+          </span>
+        </button>
+
+        <div class="header-search">
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="Search buna, chechebsa, chicken club, mango..."
+            aria-label="Search menu items"
+          />
+          <button type="button" id="clearSearchBtn" class="search-clear hidden" aria-label="Clear search">✕</button>
+          <button type="button" id="searchSubmitBtn" class="search-submit" aria-label="Search">Search</button>
+        </div>
+
+        <nav class="header-actions" aria-label="Account and Cart">
+          <button type="button" id="portalSwitcherBtn" class="pill-btn portal-pill hidden">
+            <span id="portalLabel">Customer</span> ▾
+          </button>
+
+          <button type="button" id="notifBtn" class="icon-pill-btn hidden" aria-label="Notifications">
+            🔔 <span id="notifBadge" class="badge-count hidden">0</span>
+          </button>
+
+          <button type="button" id="accountBtn" class="pill-btn account-pill">
+            <span id="accountBtnText">Sign In / Register</span>
+          </button>
+
+          <button type="button" id="cartBtn" class="pill-btn cart-pill" aria-label="Shopping Bag">
+            🛒 Bag (<span id="cartCountBadge">0</span>)
+          </button>
+        </nav>
+      </div>
+
+      <!-- Sub-Navigation Bar -->
+      <div class="subnav-inner">
+        <div class="subnav-tabs" id="customerSubNav">
+          <button type="button" class="subnav-tab active" data-view="menu">🍽️ Menu Store</button>
+          <button type="button" class="subnav-tab" data-view="orders">📦 Track Orders <span id="activeOrdersBadge" class="mini-badge hidden">0</span></button>
+          <button type="button" class="subnav-tab" data-view="favorites">❤️ Favorites <span id="favCountBadge" class="mini-badge hidden">0</span></button>
+          <button type="button" class="subnav-tab" data-view="account">👤 Account &amp; Addresses</button>
+        </div>
+        <div class="quick-searches" id="quickSearchChips">
+          <span class="quick-label">Popular:</span>
+          <button type="button" class="chip-link" data-query="Buna">Buna</button>
+          <button type="button" class="chip-link" data-query="Chechebsa">Chechebsa</button>
+          <button type="button" class="chip-link" data-query="Chicken">Chicken Club</button>
+          <button type="button" class="chip-link" data-query="Mango">Mango Blend</button>
+          <button type="button" class="chip-link" data-query="Croissant">Croissant</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Connection / Mode Banner -->
+    <div id="sessionBanner" class="session-banner"></div>
+
+    <!-- Main Content Container -->
+    <main class="main-container">
+      <!-- ==================== CUSTOMER: MENU STORE ==================== -->
+      <section id="view-menu" class="view-section active">
+        <!-- Hero Banner -->
+        <div class="hero-card">
+          <div class="hero-content">
+            <span class="hero-badge" id="heroPromoBadge">WUDU10 • 10% OFF</span>
+            <h1>Fresh Ethiopian Jebena Buna &amp; Artisanal Kitchen</h1>
+            <p>Browse our full cafe menu, pick your meals, pay easily with Telebirr, CBE, or CBE Birr, and follow your rider live to your door.</p>
+            <div class="hero-cta-row">
+              <a href="#catalogGrid" class="btn btn-gold">Explore Menu</a>
+              <button type="button" id="heroAuthCta" class="btn btn-outline-light">Create Account to Order</button>
+            </div>
+          </div>
+          <div class="hero-visual" aria-hidden="true">
+            <div class="hero-art-card">
+              <div class="jebena-emblem">
+                <svg viewBox="0 0 180 180" width="150" height="150" role="img" aria-label="Ethiopian Jebena Coffee Pot">
+                  <defs>
+                    <radialGradient id="bunaGlow" cx="50%" cy="45%" r="50%">
+                      <stop offset="0%" stop-color="#D97706" stop-opacity="0.45"/>
+                      <stop offset="100%" stop-color="#1B0F0A" stop-opacity="0"/>
+                    </radialGradient>
+                  </defs>
+                  <circle cx="90" cy="90" r="84" fill="url(#bunaGlow)"/>
+                  <ellipse cx="90" cy="146" rx="44" ry="8" fill="#0F0805" opacity="0.65"/>
+                  <circle cx="90" cy="108" r="36" fill="#3D2216" stroke="#D97706" stroke-width="2.5"/>
+                  <rect x="81" y="46" width="18" height="34" rx="5" fill="#4A2B1D" stroke="#D97706" stroke-width="2"/>
+                  <ellipse cx="90" cy="45" rx="13" ry="5" fill="#B84A27"/>
+                  <path d="M58 92 C35 78, 32 54, 48 48" fill="none" stroke="#D97706" stroke-width="4" stroke-linecap="round"/>
+                  <path d="M122 86 C144 86, 144 122, 122 122" fill="none" stroke="#D97706" stroke-width="4.5" stroke-linecap="round"/>
+                  <path d="M84 32 Q80 22 88 14" fill="none" stroke="#FFEBC2" stroke-width="2.2" stroke-linecap="round" opacity="0.8"/>
+                  <path d="M97 34 Q103 24 95 16" fill="none" stroke="#FFEBC2" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+                </svg>
+              </div>
+              <div class="hero-stats-pill">
+                <span>⭐ 4.9 Rated</span>
+                <span>•</span>
+                <span>🚴 20–35 min Delivery</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Promo Cards -->
+        <div id="promoCardsRow" class="promo-cards-row"></div>
+
+        <!-- Best Sellers -->
+        <div id="featuredSection" class="section-block">
+          <div class="section-header">
+            <h2>Best Sellers &amp; Top Rated</h2>
+            <span class="section-tag">Popular picks</span>
+          </div>
+          <div id="featuredRow" class="featured-row"></div>
+        </div>
+
+        <!-- Category Filter Chips -->
+        <div class="category-bar" id="categoryChips"></div>
+
+        <!-- Full Menu Catalog Grid -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 id="catalogHeading">All Cafe Menu</h2>
+            <span id="catalogCount" class="section-tag">0 items</span>
+          </div>
+          <div id="catalogGrid" class="product-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== CUSTOMER: ORDERS ==================== -->
+      <section id="view-orders" class="view-section">
+        <div class="section-header">
+          <h2>Your Orders &amp; Live Tracking</h2>
+          <button type="button" id="ordersToMenuBtn" class="btn btn-secondary btn-sm">+ Order More Food</button>
+        </div>
+        <div id="ordersContainer" class="stack-list"></div>
+      </section>
+
+      <!-- ==================== CUSTOMER: FAVORITES ==================== -->
+      <section id="view-favorites" class="view-section">
+        <div class="section-header">
+          <h2>Saved Favorites &amp; Wishlist</h2>
+          <span id="favHeadingCount" class="section-tag">0 saved</span>
+        </div>
+        <div id="favoritesGrid" class="product-grid"></div>
+      </section>
+
+      <!-- ==================== CUSTOMER: ACCOUNT & ADDRESSES ==================== -->
+      <section id="view-account" class="view-section">
+        <div id="accountViewContent"></div>
+      </section>
+
+      <!-- ==================== ADMIN DASHBOARD PORTAL ==================== -->
+      <section id="view-admin" class="view-section">
+        <div class="portal-header-card admin-theme">
+          <div>
+            <span class="portal-kicker">WUDU CAFE ADMIN PORTAL</span>
+            <h2>Operations, Menu, Payments &amp; Rider Control</h2>
+            <p>Connected live to the same Wudu Cafe cloud database as the Android application.</p>
+          </div>
+          <div class="admin-tab-pills" id="adminSubTabs">
+            <button type="button" class="pill-tab active" data-admin-tab="overview">Overview</button>
+            <button type="button" class="pill-tab" data-admin-tab="orders">Orders</button>
+            <button type="button" class="pill-tab" data-admin-tab="payments">Payments</button>
+            <button type="button" class="pill-tab" data-admin-tab="menu">Menu &amp; Promos</button>
+            <button type="button" class="pill-tab" data-admin-tab="people">Customers &amp; Riders</button>
+          </div>
+        </div>
+        <div id="adminPortalContent" class="portal-body"></div>
+      </section>
+
+      <!-- ==================== RIDER DELIVERY PORTAL ==================== -->
+      <section id="view-rider" class="view-section">
+        <div class="portal-header-card rider-theme">
+          <div>
+            <span class="portal-kicker">WUDU CAFE RIDER PORTAL</span>
+            <h2>Delivery Queue &amp; Live Dispatch</h2>
+            <p id="riderHeaderSubtitle">Accept ready pickups, navigate to customers, and complete deliveries.</p>
+          </div>
+          <div id="riderDutyControls" class="duty-controls"></div>
+        </div>
+        <div id="riderPortalContent" class="portal-body"></div>
+      </section>
+    </main>
+
+    <!-- Floating Mobile Bag Bar -->
+    <button type="button" id="floatingBagBar" class="floating-bag-bar hidden">
+      <span><strong id="floatingBagCount">0</strong> items in bag</span>
+      <span>View Bag &amp; Checkout → <strong id="floatingBagTotal">0 ETB</strong></span>
+    </button>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div>
+          <strong>WUDU CAFE</strong>
+          <p>Smart Online Food Ordering &amp; Delivery Platform • Addis Ababa, Ethiopia</p>
+        </div>
+        <div class="footer-payments">
+          <span class="pay-tag telebirr">Telebirr</span>
+          <span class="pay-tag cbe">CBE</span>
+          <span class="pay-tag cbebirr">CBE Birr</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== SLIDE-OVER CART & CHECKOUT DRAWER ==================== -->
+  <div id="cartDrawerBackdrop" class="backdrop hidden"></div>
+  <aside id="cartDrawer" class="drawer hidden" aria-label="Shopping Bag and Checkout">
+    <div class="drawer-header">
+      <h3>Your Shopping Bag</h3>
+      <button type="button" id="closeCartBtn" class="icon-close" aria-label="Close bag">✕</button>
+    </div>
+    <div id="cartDrawerBody" class="drawer-body"></div>
+  </aside>
+
+  <!-- ==================== REUSABLE MODAL ==================== -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalDialog" class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button type="button" id="closeModalBtn" class="icon-close" aria-label="Close dialog">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
