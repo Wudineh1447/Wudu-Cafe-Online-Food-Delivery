@@ -392,6 +392,15 @@ function artSvgForKey(key) {
   </svg>`;
 }
 
+const REPO_DRAWABLE_BASE = "https://raw.githubusercontent.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/main/app/src/main/res/drawable";
+
+const DRAWABLE_BY_KEY = {
+  hero: `${REPO_DRAWABLE_BASE}/img_hero_cafe_1796496072214.jpg`,
+  breakfast: `${REPO_DRAWABLE_BASE}/img_food_breakfast_1796496072489.jpg`,
+  coffee: `${REPO_DRAWABLE_BASE}/img_food_coffee_1796496072739.jpg`,
+  sandwich: `${REPO_DRAWABLE_BASE}/img_food_sandwich_1796496073587.jpg`
+};
+
 function productImageMarkup(product) {
   if (product.imageBase64 && product.imageBase64.length > 40) {
     const src = product.imageBase64.startsWith("data:")
@@ -399,7 +408,8 @@ function productImageMarkup(product) {
       : `data:image/jpeg;base64,${product.imageBase64}`;
     return `<img src="${esc(src)}" alt="${esc(product.name)}" loading="lazy" />`;
   }
-  return artSvgForKey(product.imageKey);
+  const photoUrl = DRAWABLE_BY_KEY[product.imageKey] || DRAWABLE_BY_KEY.coffee;
+  return `<img src="${esc(photoUrl)}" alt="${esc(product.name)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" /><span class="fallback-art" style="display:none;">${artSvgForKey(product.imageKey)}</span>`;
 }
 
 // ============================================================
@@ -1634,6 +1644,7 @@ function renderAccountView() {
         </div>
       </div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" id="accEditProfileBtn">Edit Profile</button>
         ${!state.firebaseUser ? `<button type="button" class="btn btn-gold btn-sm" id="accConnectGoogleBtn">Connect Google for Live Sync &amp; Rider ID</button>` : ""}
         ${(state.isRider && !state.isAdmin) ? `<button type="button" class="btn btn-rider btn-sm" id="accSwitchRiderBtn">Switch to Rider Portal</button>` : ""}
         ${state.isAdmin ? `<button type="button" class="btn btn-admin btn-sm" id="accSwitchAdminBtn">Open Admin Dashboard</button>` : ""}
@@ -1664,9 +1675,10 @@ function renderAccountView() {
     await navigator.clipboard.writeText(uid);
     toast("Account ID copied!");
   };
+  document.getElementById("accEditProfileBtn").onclick = () => openEditProfileModal(displayName, contact);
   document.getElementById("accSignOutBtn").onclick = performSignOut;
   const gBtn = document.getElementById("accConnectGoogleBtn");
-  if (gBtn) gBtn.onclick = triggerGoogleSignIn;
+  if (gBtn) gBtn.onclick = () => triggerGoogleSignIn();
   const rBtn = document.getElementById("accSwitchRiderBtn");
   if (rBtn) rBtn.onclick = () => { state.activePortal = "RIDER"; renderAll(); };
   const aBtn = document.getElementById("accSwitchAdminBtn");
@@ -1721,10 +1733,58 @@ function openAddAddressModal() {
   };
 }
 
+function openEditProfileModal(currentName, currentPhoneOrEmail) {
+  const curPhone = state.userProfile?.phone || state.localAccount?.phoneE164 || "";
+  openModal("Edit Account Profile", `
+    <form id="editProfileForm">
+      <div class="field"><label>Full Name</label><input id="epName" required value="${esc(currentName)}" /></div>
+      <div class="field"><label>Phone Number</label><input id="epPhone" required placeholder="+2519..." value="${esc(curPhone)}" /></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Save Changes</button>
+    </form>
+  `);
+  document.getElementById("editProfileForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const displayName = document.getElementById("epName").value.trim().slice(0, 80);
+    const phone = document.getElementById("epPhone").value.trim().slice(0, 25);
+    if (isCloudConnected()) {
+      await updateDoc(doc(db, "users", state.firebaseUser.uid), {
+        displayName,
+        phone,
+        updatedAt: serverTimestamp()
+      });
+    } else if (state.localAccount) {
+      const updated = { ...state.localAccount, fullName: displayName, phoneE164: phone };
+      setActiveLocalAccount(updated);
+      const list = loadPhoneAccounts().map((a) => a.nineDigits === updated.nineDigits ? updated : a);
+      savePhoneAccounts(list);
+    }
+    closeModal();
+    renderAll();
+    toast("Profile updated!");
+  };
+}
+
 // ============================================================
 // Auth Modal (Google Sign-In + Phone/Password Account)
 // ============================================================
-async function triggerGoogleSignIn() {
+function renderUnauthorizedDomainHelper() {
+  const host = window.location.hostname || "wudineh1447.github.io";
+  const firebaseAuthUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+  return `
+    <div class="auth-domain-box">
+      <strong>One-Time Firebase Domain Setup Required for Google Sign-In</strong>
+      <p style="margin:6px 0;">Add this domain once in Firebase Console so Google Sign-In works on your website and syncs live with the Android app:</p>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0;">
+        <code style="background:#fff; padding:4px 8px; border-radius:6px; border:1px solid #E2C08D;">${esc(host)}</code>
+        <button type="button" class="btn btn-secondary btn-sm" id="copyHostDomainBtn">Copy Domain</button>
+        <a class="btn btn-primary btn-sm" href="${esc(firebaseAuthUrl)}" target="_blank" rel="noopener">Open Firebase Settings ↗</a>
+      </div>
+      <small>Firebase Console → Authentication → Settings → Authorized domains → Add domain → paste <strong>${esc(host)}</strong></small>
+    </div>
+  `;
+}
+
+async function triggerGoogleSignIn(domainHelpTargetEl = null) {
   try {
     await signInWithPopup(auth, googleProvider);
     closeModal();
@@ -1732,7 +1792,25 @@ async function triggerGoogleSignIn() {
   } catch (err) {
     console.error("Google Sign-In error:", err);
     if (err.code === "auth/unauthorized-domain") {
-      toast("Authorize this website domain in Firebase Console → Authentication → Settings → Authorized domains.");
+      if (domainHelpTargetEl) {
+        domainHelpTargetEl.innerHTML = renderUnauthorizedDomainHelper();
+        const copyBtn = document.getElementById("copyHostDomainBtn");
+        if (copyBtn) {
+          copyBtn.onclick = async () => {
+            await navigator.clipboard.writeText(window.location.hostname);
+            toast("Domain copied! Paste it in Firebase Authorized domains.");
+          };
+        }
+      } else {
+        openModal("Enable Google Sign-In on Website", renderUnauthorizedDomainHelper());
+        const copyBtn = document.getElementById("copyHostDomainBtn");
+        if (copyBtn) {
+          copyBtn.onclick = async () => {
+            await navigator.clipboard.writeText(window.location.hostname);
+            toast("Domain copied!");
+          };
+        }
+      }
     } else {
       toast(err.message || "Google sign-in failed.");
     }
@@ -1760,6 +1838,7 @@ function openAuthModal(initialMode = "login", resumeCheckout = false) {
       <button type="button" id="modalGoogleBtn" class="btn btn-gold" style="width:100%; margin-bottom:12px;">
         🌐 Continue with Google (Recommended • Live Kitchen Sync)
       </button>
+      <div id="googleAuthHelpSlot"></div>
 
       <hr class="divider" />
       <p style="font-size:0.82rem; color:var(--text-muted); margin:0 0 10px;">
@@ -1778,7 +1857,7 @@ function openAuthModal(initialMode = "login", resumeCheckout = false) {
     document.getElementById("tabAuthLogin").onclick = () => { mode = "login"; renderForm(); };
     document.getElementById("tabAuthSignup").onclick = () => { mode = "signup"; renderForm(); };
     document.getElementById("modalGoogleBtn").onclick = async () => {
-      await triggerGoogleSignIn();
+      await triggerGoogleSignIn(document.getElementById("googleAuthHelpSlot"));
       if (resumeCheckout && isAuthenticatedForOrdering() && state.cart.length) openCartDrawer();
     };
 
@@ -1969,11 +2048,15 @@ function renderAdminPortal() {
     content.innerHTML = `
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
         <button type="button" class="btn btn-primary" id="adminAddProductBtn">+ Add Food / Drink</button>
+        <button type="button" class="btn btn-gold" id="adminAddPromoBtn">+ Create Promo Code</button>
         <button type="button" class="btn btn-secondary" id="adminSeedStarterBtn">Seed Starter Menu to Cloud</button>
       </div>
       <div class="product-grid">
         ${state.products.map((p) => `
           <div class="card">
+            <div class="product-thumb key-${esc(p.imageKey || "coffee")}" style="height:120px; border-radius:12px; margin-bottom:10px;">
+              ${productImageMarkup(p)}
+            </div>
             <strong>${esc(p.name)}</strong>
             <div style="font-size:0.82rem; color:var(--text-muted);">${esc(p.categoryName)} • ${fmtEtb(p.priceEtb)}</div>
             <div style="margin-top:10px; display:flex; gap:8px;">
@@ -1985,6 +2068,7 @@ function renderAdminPortal() {
     `;
     document.getElementById("adminSeedStarterBtn").onclick = seedStarterMenuToFirestore;
     document.getElementById("adminAddProductBtn").onclick = openAdminAddProductModal;
+    document.getElementById("adminAddPromoBtn").onclick = openAdminAddPromoModal;
     content.querySelectorAll("[data-del-prod]").forEach((b) => {
       b.onclick = async () => {
         await deleteDoc(doc(db, "products", b.dataset.delProd));
@@ -2004,9 +2088,12 @@ function renderAdminPortal() {
         </div>
         <div class="stack-list">
           ${state.allRiders.map((r) => `
-            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 0; border-bottom:1px solid var(--warm-border);">
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 0; border-bottom:1px solid var(--warm-border); align-items:center;">
               <div><strong>${esc(r.name)}</strong> (${esc(r.vehicleType)} • ${esc(r.plateNumber || "No plate")})<div style="font-size:0.78rem; color:var(--text-muted);">ID: ${esc(r.riderId)}</div></div>
-              <span class="status-badge status-${r.approved ? "VERIFIED" : "REJECTED"}">${r.approved ? esc(r.dutyStatus) : "PAUSED"}</span>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span class="status-badge status-${r.approved ? "VERIFIED" : "REJECTED"}">${r.approved ? esc(r.dutyStatus) : "PAUSED"}</span>
+                <button type="button" class="btn btn-secondary btn-sm" data-toggle-rider="${esc(r.riderId)}" data-rider-approved="${r.approved ? "1" : "0"}">${r.approved ? "Pause" : "Approve"}</button>
+              </div>
             </div>
           `).join("") || "<p>No riders registered yet.</p>"}
         </div>
@@ -2030,6 +2117,16 @@ function renderAdminPortal() {
       </div>
     `;
     document.getElementById("adminAddRiderBtn").onclick = () => openAddRiderModal();
+    content.querySelectorAll("[data-toggle-rider]").forEach((b) => {
+      b.onclick = async () => {
+        const nextApproved = b.dataset.riderApproved !== "1";
+        await updateDoc(doc(db, "delivery_personnel", b.dataset.toggleRider), {
+          approved: nextApproved,
+          updatedAt: serverTimestamp()
+        });
+        toast(nextApproved ? "Rider approved!" : "Rider paused");
+      };
+    });
     content.querySelectorAll("[data-promote-uid]").forEach((b) => {
       b.onclick = () => openAddRiderModal(b.dataset.promoteUid, b.dataset.promoteName, b.dataset.promotePhone);
     });
@@ -2051,7 +2148,33 @@ async function seedStarterMenuToFirestore() {
   toast("Starter menu seeded to Firebase!");
 }
 
+function compressFileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 640;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        const base64 = dataUrl.split(",")[1] || "";
+        resolve(base64.slice(0, 440000));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 function openAdminAddProductModal() {
+  let uploadedBase64 = "";
   openModal("Add Menu Product", `
     <form id="adminProdForm">
       <div class="field"><label>Name</label><input id="apName" required /></div>
@@ -2061,31 +2184,80 @@ function openAdminAddProductModal() {
         </select>
       </div>
       <div class="field"><label>Price (ETB)</label><input id="apPrice" type="number" min="1" required /></div>
+      <div class="field"><label>Default Photo Theme</label>
+        <select id="apImgKey">
+          <option value="coffee">Ethiopian Coffee / Drinks</option>
+          <option value="breakfast">Ethiopian Breakfast / Chechebsa</option>
+          <option value="sandwich">Club Sandwich / Grill / Juice</option>
+          <option value="hero">Jebena Buna Hero</option>
+        </select>
+      </div>
+      <div class="field"><label>Upload Custom Food Photo (Optional)</label><input id="apFile" type="file" accept="image/*" /></div>
       <div class="field"><label>Description</label><textarea id="apDesc" rows="2" required></textarea></div>
+      <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px; font-size:0.86rem;">
+        <input id="apFeatured" type="checkbox" checked /> Feature in Best Sellers
+      </label>
       <button type="submit" class="btn btn-primary" style="width:100%;">Save Product</button>
     </form>
   `);
+  document.getElementById("apFile").onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (f) {
+      uploadedBase64 = await compressFileToBase64(f);
+      toast("Photo compressed and ready!");
+    }
+  };
   document.getElementById("adminProdForm").onsubmit = async (e) => {
     e.preventDefault();
     const catId = document.getElementById("apCat").value;
     const catName = state.categories.find((c) => c.id === catId)?.name || "Menu";
-    await setDoc(doc(collection(db, "products")), {
+    const payload = {
       categoryId: catId,
       categoryName: catName,
       name: document.getElementById("apName").value.trim(),
       description: document.getElementById("apDesc").value.trim(),
       priceEtb: Number(document.getElementById("apPrice").value),
       prepTimeMinutes: 10,
-      imageKey: "coffee",
+      imageKey: document.getElementById("apImgKey").value,
       active: true,
-      featured: false,
+      featured: document.getElementById("apFeatured").checked,
       ratingAvg: 4.8,
       ratingCount: 1,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
+    };
+    if (uploadedBase64) payload.imageBase64 = uploadedBase64;
+    await setDoc(doc(collection(db, "products")), payload);
+    closeModal();
+    toast("Product published to App & Website!");
+  };
+}
+
+function openAdminAddPromoModal() {
+  openModal("Create Promo Code", `
+    <form id="adminPromoForm">
+      <div class="field"><label>Promo Code (e.g. WUDU20)</label><input id="prCode" required maxlength="24" /></div>
+      <div class="field"><label>Title</label><input id="prTitle" required placeholder="Weekend 20% Off" /></div>
+      <div class="field"><label>Description</label><input id="prDesc" required placeholder="Save on orders above 300 ETB" /></div>
+      <div class="field"><label>Discount %</label><input id="prPct" type="number" min="1" max="90" required value="15" /></div>
+      <div class="field"><label>Minimum Order (ETB)</label><input id="prMin" type="number" min="0" required value="250" /></div>
+      <button type="submit" class="btn btn-gold" style="width:100%;">Publish Promo</button>
+    </form>
+  `);
+  document.getElementById("adminPromoForm").onsubmit = async (e) => {
+    e.preventDefault();
+    await setDoc(doc(collection(db, "promotions")), {
+      code: document.getElementById("prCode").value.trim().toUpperCase(),
+      title: document.getElementById("prTitle").value.trim(),
+      description: document.getElementById("prDesc").value.trim(),
+      discountPercent: Number(document.getElementById("prPct").value),
+      minOrderEtb: Number(document.getElementById("prMin").value),
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
     });
     closeModal();
-    toast("Product added!");
+    toast("Promo code published!");
   };
 }
 
