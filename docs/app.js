@@ -235,6 +235,8 @@ const state = {
   orders: [],
   reviews: [],
   notifications: [],
+  seenNotifIds: new Set(),
+  notifInitialized: false,
 
   // Admin streams
   allOrders: [],
@@ -552,10 +554,26 @@ function subscribeCustomerCloudData(user) {
   // Notifications
   state.unsubs.push(
     onSnapshot(collection(db, "users", uid, "notifications"), (snap) => {
-      state.notifications = snap.docs
+      const list = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      if (!state.notifInitialized) {
+        list.forEach((n) => state.seenNotifIds.add(n.id));
+        state.notifInitialized = true;
+      } else {
+        list.forEach((n) => {
+          if (!state.seenNotifIds.has(n.id)) {
+            state.seenNotifIds.add(n.id);
+            if (!n.read) {
+              const prefix = n.targetPortal === "RIDER" ? "🚴 " : "🔔 ";
+              toast(`${prefix}${n.title}: ${n.message}`);
+            }
+          }
+        });
+      }
+      state.notifications = list;
       renderHeaderAndBanner();
+      if (state.activePortal === "RIDER") renderRiderPortal();
     }, () => {})
   );
 
@@ -796,12 +814,21 @@ function renderHeaderAndBanner() {
   // Session Banner
   const bannerEl = document.getElementById("sessionBanner");
   if (state.firebaseUser) {
+    const pendingRiderPickups = state.isRider
+      ? state.riderAvailableOrders.filter((o) => !state.riderAssignedOrders.some((a) => a.id === o.id)).length +
+        state.riderAssignedOrders.filter((o) => o.status === "READY_FOR_PICKUP").length
+      : 0;
     bannerEl.innerHTML = `
       <div class="banner-box connected">
         <span>✅ <strong>Live Cloud Connected</strong> as ${esc(state.userProfile?.displayName || state.firebaseUser.email)} — Orders sync in real time with Wudu Cafe Kitchen &amp; Android App.</span>
-        ${state.isAdmin || state.isRider ? `<button type="button" class="btn btn-sm btn-secondary" id="bannerSwitchPortalBtn">Switch Portal</button>` : ""}
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${pendingRiderPickups > 0 && state.activePortal !== "RIDER" ? `<button type="button" class="btn btn-sm btn-rider" id="bannerGoRiderBtn">🚴 ${pendingRiderPickups} Pickup Ready — Open Rider Portal</button>` : ""}
+          ${state.isAdmin || state.isRider ? `<button type="button" class="btn btn-sm btn-secondary" id="bannerSwitchPortalBtn">Switch Portal</button>` : ""}
+        </div>
       </div>
     `;
+    const goRid = document.getElementById("bannerGoRiderBtn");
+    if (goRid) goRid.onclick = () => { state.activePortal = "RIDER"; renderAll(); };
     const swBtn = document.getElementById("bannerSwitchPortalBtn");
     if (swBtn) swBtn.onclick = openPortalSwitcherModal;
   } else if (state.localAccount) {
@@ -1968,6 +1995,8 @@ function renderAdminPortal() {
   }
 
   if (state.adminTab === "orders") {
+    const ridersList = state.allRiders || [];
+    const approvedRiders = ridersList.filter((r) => r.approved === true);
     content.innerHTML = `<div class="stack-list">
       ${state.allOrders.map((o) => `
         <div class="card">
@@ -1975,6 +2004,9 @@ function renderAdminPortal() {
             <div>
               <strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${esc(o.customerPhone)})
               <div style="font-size:0.84rem; color:var(--text-muted);">${esc(o.deliverySubCity)} — ${esc(o.deliveryStreetDetails)}</div>
+              <div style="font-size:0.8rem; margin-top:4px; color:${o.riderName ? "var(--rider-teal)" : "var(--text-muted)"}; font-weight:600;">
+                ${o.riderName ? `🚴 Rider: ${esc(o.riderName)} (${esc(o.riderVehicle || "Rider")})` : "⏳ No rider assigned yet"}
+              </div>
             </div>
             <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
           </div>
@@ -1985,30 +2017,212 @@ function renderAdminPortal() {
               ).join("")}
             </select>
             <button type="button" class="btn btn-admin btn-sm" data-save-status="${esc(o.id)}">Update Status</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-assign-riders="${esc(o.id)}">Dispatch to Approved Riders</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; padding-top:10px; border-top:1px dashed var(--warm-border);">
+            <select data-admin-rider="${esc(o.id)}" style="padding:8px; border-radius:8px; border:1px solid var(--warm-border); min-width:190px;">
+              <option value="">-- Choose Rider to Assign --</option>
+              ${ridersList.map((r) => `
+                <option value="${esc(r.riderId)}" ${o.riderId === r.riderId ? "selected" : ""}>
+                  ${esc(r.name)} (${esc(r.dutyStatus || "AVAILABLE")}${r.approved ? "" : " - PAUSED"})
+                </option>
+              `).join("")}
+            </select>
+            <button type="button" class="btn btn-rider btn-sm" data-assign-specific="${esc(o.id)}">Assign &amp; Notify Rider</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-assign-riders="${esc(o.id)}">Broadcast to All Approved (${approvedRiders.length})</button>
           </div>
         </div>
       `).join("") || `<div class="empty-state">No orders found.</div>`}
     </div>`;
 
+    const buildStatusNotifMsg = (st) => {
+      switch (st) {
+        case "CONFIRMED": return "Your order is confirmed by Wudu Cafe.";
+        case "PREPARING": return "Our kitchen & baristas are preparing your fresh order.";
+        case "READY_FOR_PICKUP": return "Your order is packed and ready for a Wudu Rider.";
+        case "OUT_FOR_DELIVERY": return "Your order is on the way!";
+        case "DELIVERED": return "Your order has been delivered. Enjoy!";
+        case "CANCELLED": return "Your order was cancelled by Wudu Cafe.";
+        default: return "Order status updated.";
+      }
+    };
+
     content.querySelectorAll("[data-save-status]").forEach((btn) => {
       btn.onclick = async () => {
         const id = btn.dataset.saveStatus;
+        const order = state.allOrders.find((x) => x.id === id);
+        if (!order) return;
         const st = content.querySelector(`[data-admin-status="${id}"]`).value;
-        await updateDoc(doc(db, "orders", id), { status: st, updatedAt: serverTimestamp() });
-        toast(`Order updated to ${st}`);
+        try {
+          const batch = writeBatch(db);
+          const orderUpdates = { status: st, updatedAt: serverTimestamp() };
+          const approvedUids = approvedRiders.map((r) => r.riderId).slice(0, 50);
+          if (st === "READY_FOR_PICKUP" && !(order.eligibleRiderUids && order.eligibleRiderUids.length)) {
+            orderUpdates.eligibleRiderUids = order.riderId ? [order.riderId] : approvedUids;
+          }
+          batch.update(doc(db, "orders", id), orderUpdates);
+
+          if (order.customerId) {
+            batch.set(doc(collection(db, "users", order.customerId, "notifications")), {
+              title: `Order ${order.orderNumber}: ${st}`.slice(0, 80),
+              message: buildStatusNotifMsg(st).slice(0, 300),
+              orderId: order.id,
+              orderStatus: st,
+              targetPortal: "CUSTOMER",
+              read: false,
+              createdAt: serverTimestamp()
+            });
+          }
+
+          if (st === "READY_FOR_PICKUP") {
+            const targetRiderIds = order.riderId ? [order.riderId] : approvedUids;
+            targetRiderIds.forEach((rUid) => {
+              batch.set(doc(collection(db, "users", rUid, "notifications")), {
+                title: `New Pickup Ready: ${order.orderNumber}`.slice(0, 80),
+                message: `Order for ${order.customerName} -> ${order.deliverySubCity}, ${order.deliveryStreetDetails}. Open Rider Portal to accept!`.slice(0, 300),
+                orderId: order.id,
+                orderStatus: "READY_FOR_PICKUP",
+                targetPortal: "RIDER",
+                read: false,
+                createdAt: serverTimestamp()
+              });
+            });
+          } else if (st === "CANCELLED" && order.riderId) {
+            batch.set(doc(collection(db, "users", order.riderId, "notifications")), {
+              title: `Delivery Cancelled (${order.orderNumber})`.slice(0, 80),
+              message: `Order ${order.orderNumber} was cancelled by Wudu Cafe.`.slice(0, 300),
+              orderId: order.id,
+              orderStatus: "CANCELLED",
+              targetPortal: "RIDER",
+              read: false,
+              createdAt: serverTimestamp()
+            });
+          }
+
+          await batch.commit();
+          toast(`Order updated to ${st}`);
+        } catch (err) {
+          console.error("Update order status error:", err);
+          toast(`Failed to update: ${err.message || err}`);
+        }
       };
     });
+
+    content.querySelectorAll("[data-assign-specific]").forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.assignSpecific;
+        const order = state.allOrders.find((x) => x.id === id);
+        if (!order) return;
+        const selectedRiderId = content.querySelector(`[data-admin-rider="${id}"]`)?.value || "";
+        if (!selectedRiderId) {
+          toast(ridersList.length
+            ? "Please choose a rider from the dropdown first."
+            : "No riders found! Add a rider in 'Customers & Riders' tab first.");
+          return;
+        }
+        const rider = ridersList.find((r) => r.riderId === selectedRiderId);
+        if (!rider) return;
+
+        try {
+          const batch = writeBatch(db);
+          if (!rider.approved) {
+            batch.update(doc(db, "delivery_personnel", rider.riderId), {
+              approved: true,
+              updatedAt: serverTimestamp()
+            });
+          }
+          batch.update(doc(db, "orders", id), {
+            status: "READY_FOR_PICKUP",
+            riderId: rider.riderId,
+            riderName: String(rider.name || "Rider").slice(0, 80),
+            riderVehicle: String(rider.vehicleType || "MOTORCYCLE").slice(0, 40),
+            eligibleRiderUids: [rider.riderId],
+            updatedAt: serverTimestamp()
+          });
+
+          const itemCount = (order.items || []).reduce((s, i) => s + (i.quantity || 1), 0) || 1;
+          batch.set(doc(collection(db, "users", rider.riderId, "notifications")), {
+            title: `Assigned Pickup: ${order.orderNumber}`.slice(0, 80),
+            message: `Pick up ${itemCount} item(s) for ${order.customerName} -> ${order.deliverySubCity}, ${order.deliveryStreetDetails}. Tap to accept!`.slice(0, 300),
+            orderId: order.id,
+            orderStatus: "READY_FOR_PICKUP",
+            targetPortal: "RIDER",
+            read: false,
+            createdAt: serverTimestamp()
+          });
+
+          if (order.customerId) {
+            batch.set(doc(collection(db, "users", order.customerId, "notifications")), {
+              title: `Rider Assigned: ${order.orderNumber}`.slice(0, 80),
+              message: `${rider.name} is assigned to pick up your order from Wudu Cafe.`.slice(0, 300),
+              orderId: order.id,
+              orderStatus: "READY_FOR_PICKUP",
+              targetPortal: "CUSTOMER",
+              read: false,
+              createdAt: serverTimestamp()
+            });
+          }
+
+          await batch.commit();
+          toast(`Assigned to ${rider.name} & sent notification!`);
+        } catch (err) {
+          console.error("Assign rider error:", err);
+          toast(`Failed to assign rider: ${err.message || err}`);
+        }
+      };
+    });
+
     content.querySelectorAll("[data-assign-riders]").forEach((btn) => {
       btn.onclick = async () => {
         const id = btn.dataset.assignRiders;
-        const uids = state.allRiders.filter((r) => r.approved).map((r) => r.riderId);
-        await updateDoc(doc(db, "orders", id), {
-          status: "READY_FOR_PICKUP",
-          eligibleRiderUids: uids,
-          updatedAt: serverTimestamp()
-        });
-        toast(`Dispatched to ${uids.length} approved rider(s)!`);
+        const order = state.allOrders.find((x) => x.id === id);
+        if (!order) return;
+        const uids = approvedRiders.map((r) => r.riderId).slice(0, 50);
+        if (!uids.length) {
+          toast("No approved riders found! Go to 'Customers & Riders' tab and approve a rider first.");
+          return;
+        }
+        try {
+          const batch = writeBatch(db);
+          batch.update(doc(db, "orders", id), {
+            status: "READY_FOR_PICKUP",
+            riderId: "",
+            riderName: "",
+            riderVehicle: "",
+            eligibleRiderUids: uids,
+            updatedAt: serverTimestamp()
+          });
+
+          const itemCount = (order.items || []).reduce((s, i) => s + (i.quantity || 1), 0) || 1;
+          uids.forEach((rUid) => {
+            batch.set(doc(collection(db, "users", rUid, "notifications")), {
+              title: `New Pickup Ready: ${order.orderNumber}`.slice(0, 80),
+              message: `${itemCount} item(s) ready for ${order.deliverySubCity} (${fmtEtb(order.totalEtb)}). Open Rider Portal to accept!`.slice(0, 300),
+              orderId: order.id,
+              orderStatus: "READY_FOR_PICKUP",
+              targetPortal: "RIDER",
+              read: false,
+              createdAt: serverTimestamp()
+            });
+          });
+
+          if (order.customerId) {
+            batch.set(doc(collection(db, "users", order.customerId, "notifications")), {
+              title: `Order ${order.orderNumber}: Ready for Pickup`.slice(0, 80),
+              message: "Your order is packed and sent to Wudu Riders for pickup.".slice(0, 300),
+              orderId: order.id,
+              orderStatus: "READY_FOR_PICKUP",
+              targetPortal: "CUSTOMER",
+              read: false,
+              createdAt: serverTimestamp()
+            });
+          }
+
+          await batch.commit();
+          toast(`Dispatched & notified ${uids.length} approved rider(s)!`);
+        } catch (err) {
+          console.error("Broadcast dispatch error:", err);
+          toast(`Dispatch failed: ${err.message || err}`);
+        }
       };
     });
     return;
@@ -2144,12 +2358,30 @@ function renderAdminPortal() {
     document.getElementById("adminAddRiderBtn").onclick = () => openAddRiderModal();
     content.querySelectorAll("[data-toggle-rider]").forEach((b) => {
       b.onclick = async () => {
+        const riderId = b.dataset.toggleRider;
         const nextApproved = b.dataset.riderApproved !== "1";
-        await updateDoc(doc(db, "delivery_personnel", b.dataset.toggleRider), {
-          approved: nextApproved,
-          updatedAt: serverTimestamp()
-        });
-        toast(nextApproved ? "Rider approved!" : "Rider paused");
+        try {
+          const batch = writeBatch(db);
+          batch.update(doc(db, "delivery_personnel", riderId), {
+            approved: nextApproved,
+            updatedAt: serverTimestamp()
+          });
+          batch.set(doc(collection(db, "users", riderId, "notifications")), {
+            title: nextApproved ? "Rider Access Approved" : "Rider Access Paused",
+            message: nextApproved
+              ? "You can now receive and accept Wudu Cafe delivery pickups."
+              : "Your Wudu Cafe rider account was temporarily paused by Admin.",
+            orderId: "",
+            orderStatus: nextApproved ? "RIDER_APPROVED" : "RIDER_PAUSED",
+            targetPortal: "RIDER",
+            read: false,
+            createdAt: serverTimestamp()
+          });
+          await batch.commit();
+          toast(nextApproved ? "Rider approved & notified!" : "Rider paused");
+        } catch (err) {
+          toast(`Failed: ${err.message || err}`);
+        }
       };
     });
     content.querySelectorAll("[data-promote-uid]").forEach((b) => {
@@ -2306,21 +2538,36 @@ function openAddRiderModal(uid = "", name = "", phone = "") {
   document.getElementById("addRiderForm").onsubmit = async (e) => {
     e.preventDefault();
     const riderId = document.getElementById("arUid").value.trim();
-    await setDoc(doc(db, "delivery_personnel", riderId), {
-      riderId,
-      name: document.getElementById("arName").value.trim(),
-      phone: document.getElementById("arPhone").value.trim(),
-      vehicleType: document.getElementById("arVeh").value,
-      plateNumber: document.getElementById("arPlate").value.trim(),
-      dutyStatus: "AVAILABLE",
-      activeDeliveriesCount: 0,
-      totalCompletedDeliveries: 0,
-      approved: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    closeModal();
-    toast("Rider approved!");
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, "delivery_personnel", riderId), {
+        riderId,
+        name: document.getElementById("arName").value.trim().slice(0, 80),
+        phone: document.getElementById("arPhone").value.trim().slice(0, 25),
+        vehicleType: document.getElementById("arVeh").value,
+        plateNumber: document.getElementById("arPlate").value.trim().slice(0, 25),
+        dutyStatus: "AVAILABLE",
+        activeDeliveriesCount: 0,
+        totalCompletedDeliveries: 0,
+        approved: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      batch.set(doc(collection(db, "users", riderId, "notifications")), {
+        title: "Rider Access Approved",
+        message: "You are approved as a Wudu Cafe Rider! Switch to Rider Portal to accept pickups.",
+        orderId: "",
+        orderStatus: "RIDER_APPROVED",
+        targetPortal: "RIDER",
+        read: false,
+        createdAt: serverTimestamp()
+      });
+      await batch.commit();
+      closeModal();
+      toast("Rider approved & notified!");
+    } catch (err) {
+      toast(`Failed to add rider: ${err.message || err}`);
+    }
   };
 }
 
@@ -2340,60 +2587,166 @@ function renderRiderPortal() {
     };
   });
 
+  const activeAssigned = state.riderAssignedOrders.filter((o) =>
+    o.status === "READY_FOR_PICKUP" || o.status === "OUT_FOR_DELIVERY"
+  );
+  const completedAssigned = state.riderAssignedOrders.filter((o) => o.status === "DELIVERED");
+  const openBroadcastPickups = state.riderAvailableOrders.filter(
+    (p) => !activeAssigned.some((a) => a.id === p.id)
+  );
+  const allRiderPickups = [...activeAssigned, ...openBroadcastPickups];
+
   const content = document.getElementById("riderPortalContent");
   content.innerHTML = `
     <div class="section-block">
-      <h3>Ready for Pickup (${state.riderAvailableOrders.length})</h3>
+      <h3>My Assigned &amp; Waiting Deliveries (${activeAssigned.length})</h3>
       <div class="stack-list">
-        ${state.riderAvailableOrders.map((o) => `
-          <div class="card">
-            <strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${fmtEtb(o.totalEtb)})
-            <p style="margin:6px 0; font-size:0.86rem;">📍 ${esc(o.deliverySubCity)} — ${esc(o.deliveryStreetDetails)}</p>
-            <button type="button" class="btn btn-rider btn-sm" data-accept-ord="${esc(o.id)}">Accept &amp; Pick Up</button>
-          </div>
-        `).join("") || `<div class="empty-state">No open pickups right now.</div>`}
-      </div>
-    </div>
-
-    <div class="section-block">
-      <h3>My Assigned Deliveries (${state.riderAssignedOrders.length})</h3>
-      <div class="stack-list">
-        ${state.riderAssignedOrders.map((o) => `
+        ${activeAssigned.map((o) => `
           <div class="card">
             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-              <strong>${esc(o.orderNumber)} • ${esc(o.customerName)}</strong>
+              <strong>${esc(o.orderNumber)} • ${esc(o.customerName)} (${fmtEtb(o.totalEtb)})</strong>
               <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
             </div>
             <p style="margin:6px 0; font-size:0.86rem;">📞 ${esc(o.customerPhone)} • 📍 ${esc(o.deliverySubCity)} — ${esc(o.deliveryStreetDetails)}</p>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               ${o.deliveryLat ? `<a class="btn btn-secondary btn-sm" href="https://www.google.com/maps/dir/?api=1&destination=${o.deliveryLat},${o.deliveryLng}" target="_blank" rel="noopener">Open Maps Navigation ↗</a>` : ""}
+              ${o.status === "READY_FOR_PICKUP" ? `<button type="button" class="btn btn-rider btn-sm" data-accept-ord="${esc(o.id)}">✓ Accept &amp; Pick Up</button>` : ""}
               ${o.status === "OUT_FOR_DELIVERY" ? `<button type="button" class="btn btn-success btn-sm" data-deliver-ord="${esc(o.id)}">Mark Delivered</button>` : ""}
             </div>
           </div>
-        `).join("") || `<div class="empty-state">No active deliveries assigned to you.</div>`}
+        `).join("") || `<div class="empty-state">No deliveries directly assigned right now.</div>`}
       </div>
     </div>
+
+    <div class="section-block">
+      <h3>Open Broadcast Pickups (${openBroadcastPickups.length})</h3>
+      <div class="stack-list">
+        ${openBroadcastPickups.map((o) => `
+          <div class="card">
+            <strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${fmtEtb(o.totalEtb)})
+            <p style="margin:6px 0; font-size:0.86rem;">📍 ${esc(o.deliverySubCity)} — ${esc(o.deliveryStreetDetails)}</p>
+            <button type="button" class="btn btn-rider btn-sm" data-accept-ord="${esc(o.id)}">✓ Accept &amp; Pick Up</button>
+          </div>
+        `).join("") || `<div class="empty-state">No open broadcast pickups right now.</div>`}
+      </div>
+    </div>
+
+    ${completedAssigned.length ? `
+      <div class="section-block">
+        <h3>Completed Deliveries (${completedAssigned.length})</h3>
+        <div class="stack-list">
+          ${completedAssigned.slice(0, 8).map((o) => `
+            <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div><strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${esc(o.deliverySubCity)})</div>
+              <span class="status-badge status-DELIVERED">DELIVERED</span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
   `;
 
   content.querySelectorAll("[data-accept-ord]").forEach((b) => {
     b.onclick = async () => {
-      await updateDoc(doc(db, "orders", b.dataset.acceptOrd), {
-        riderId: state.firebaseUser.uid,
-        riderName: state.riderProfile?.name || state.userProfile?.displayName || "Rider",
-        riderVehicle: state.riderProfile?.vehicleType || "MOTORCYCLE",
-        status: "OUT_FOR_DELIVERY",
-        updatedAt: serverTimestamp()
-      });
-      toast("Order accepted — Out for Delivery!");
+      const ordId = b.dataset.acceptOrd;
+      const order = allRiderPickups.find((x) => x.id === ordId);
+      const riderName = String(state.riderProfile?.name || state.userProfile?.displayName || "Rider").slice(0, 80);
+      const riderVehicle = String(state.riderProfile?.vehicleType || "MOTORCYCLE").slice(0, 40);
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "orders", ordId), {
+          riderId: state.firebaseUser.uid,
+          riderName,
+          riderVehicle,
+          status: "OUT_FOR_DELIVERY",
+          updatedAt: serverTimestamp()
+        });
+        const nextActive = Math.min(50, (state.riderProfile?.activeDeliveriesCount || 0) + 1);
+        batch.update(doc(db, "delivery_personnel", state.firebaseUser.uid), {
+          dutyStatus: "ON_DELIVERY",
+          activeDeliveriesCount: nextActive,
+          updatedAt: serverTimestamp()
+        });
+        if (order?.customerId) {
+          batch.set(doc(collection(db, "users", order.customerId, "notifications")), {
+            title: `Rider En Route: ${order.orderNumber}`.slice(0, 80),
+            message: `${riderName} picked up your order and is heading to ${order.deliverySubCity}.`.slice(0, 300),
+            orderId: ordId,
+            orderStatus: "OUT_FOR_DELIVERY",
+            targetPortal: "CUSTOMER",
+            read: false,
+            createdAt: serverTimestamp()
+          });
+        }
+        batch.set(doc(collection(db, "admin_notifications")), {
+          title: `Picked Up: ${order?.orderNumber || ordId}`.slice(0, 80),
+          message: `${riderName} accepted & picked up ${order?.orderNumber || ordId}.`.slice(0, 300),
+          orderId: ordId,
+          orderStatus: "OUT_FOR_DELIVERY",
+          eventType: "ORDER_PICKED_UP",
+          senderId: state.firebaseUser.uid,
+          senderRole: "RIDER",
+          targetPortal: "ADMIN",
+          read: false,
+          createdAt: serverTimestamp()
+        });
+        await batch.commit();
+        toast("Order accepted — Out for Delivery!");
+      } catch (err) {
+        console.error("Rider accept error:", err);
+        toast(`Could not accept order: ${err.message || err}`);
+      }
     };
   });
+
   content.querySelectorAll("[data-deliver-ord]").forEach((b) => {
     b.onclick = async () => {
-      await updateDoc(doc(db, "orders", b.dataset.deliverOrd), {
-        status: "DELIVERED",
-        updatedAt: serverTimestamp()
-      });
-      toast("Delivery completed!");
+      const ordId = b.dataset.deliverOrd;
+      const order = allRiderPickups.find((x) => x.id === ordId);
+      const riderName = String(state.riderProfile?.name || state.userProfile?.displayName || "Rider").slice(0, 80);
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "orders", ordId), {
+          status: "DELIVERED",
+          updatedAt: serverTimestamp()
+        });
+        const nextActive = Math.max(0, (state.riderProfile?.activeDeliveriesCount || 1) - 1);
+        const nextDone = (state.riderProfile?.totalCompletedDeliveries || 0) + 1;
+        batch.update(doc(db, "delivery_personnel", state.firebaseUser.uid), {
+          dutyStatus: nextActive === 0 ? "AVAILABLE" : "ON_DELIVERY",
+          activeDeliveriesCount: nextActive,
+          totalCompletedDeliveries: nextDone,
+          updatedAt: serverTimestamp()
+        });
+        if (order?.customerId) {
+          batch.set(doc(collection(db, "users", order.customerId, "notifications")), {
+            title: `Delivered: ${order.orderNumber}`.slice(0, 80),
+            message: `${riderName} delivered your order. Please tap Confirm Receipt in Orders!`.slice(0, 300),
+            orderId: ordId,
+            orderStatus: "DELIVERED",
+            targetPortal: "CUSTOMER",
+            read: false,
+            createdAt: serverTimestamp()
+          });
+        }
+        batch.set(doc(collection(db, "admin_notifications")), {
+          title: `Delivered: ${order?.orderNumber || ordId}`.slice(0, 80),
+          message: `${riderName} marked ${order?.orderNumber || ordId} delivered.`.slice(0, 300),
+          orderId: ordId,
+          orderStatus: "DELIVERED",
+          eventType: "ORDER_DELIVERED",
+          senderId: state.firebaseUser.uid,
+          senderRole: "RIDER",
+          targetPortal: "ADMIN",
+          read: false,
+          createdAt: serverTimestamp()
+        });
+        await batch.commit();
+        toast("Delivery completed!");
+      } catch (err) {
+        console.error("Rider deliver error:", err);
+        toast(`Failed to mark delivered: ${err.message || err}`);
+      }
     };
   });
 }
@@ -2417,16 +2770,49 @@ function openPortalSwitcherModal() {
 }
 
 function openNotificationsModal() {
+  const unreadIds = state.notifications.filter((n) => !n.read).map((n) => n.id);
   openModal("Notifications", `
+    ${unreadIds.length ? `<div style="margin-bottom:12px;"><button type="button" class="btn btn-secondary btn-sm" id="markAllNotifsReadBtn">Mark All Read (${unreadIds.length})</button></div>` : ""}
     <div class="stack-list">
       ${state.notifications.length ? state.notifications.map((n) => `
-        <div class="card" style="padding:12px;">
-          <strong>${esc(n.title)}</strong>
-          <p style="margin:4px 0 0; font-size:0.86rem; color:var(--text-muted);">${esc(n.message)}</p>
+        <div class="card" style="padding:12px; border-left:4px solid ${n.targetPortal === "RIDER" ? "var(--rider-teal)" : "var(--terracotta)"}; opacity:${n.read ? "0.78" : "1"};">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+            <strong>${esc(n.title)}</strong>
+            ${!n.read ? `<span class="status-badge status-READY_FOR_PICKUP">NEW</span>` : ""}
+          </div>
+          <p style="margin:4px 0 8px; font-size:0.86rem; color:var(--text-muted);">${esc(n.message)}</p>
+          ${n.targetPortal === "RIDER" && state.isRider ? `
+            <button type="button" class="btn btn-rider btn-sm" data-open-rider-notif="${esc(n.id)}">🚴 Open Rider Portal &amp; Accept</button>
+          ` : ""}
         </div>
       `).join("") : `<div class="empty-state">No notifications yet.</div>`}
     </div>
   `);
+  const markBtn = document.getElementById("markAllNotifsReadBtn");
+  if (markBtn) {
+    markBtn.onclick = async () => {
+      try {
+        const batch = writeBatch(db);
+        unreadIds.slice(0, 100).forEach((id) => {
+          batch.update(doc(db, "users", state.firebaseUser.uid, "notifications", id), { read: true });
+        });
+        await batch.commit();
+        closeModal();
+      } catch (err) {
+        toast(`Could not mark read: ${err.message || err}`);
+      }
+    };
+  }
+  document.querySelectorAll("[data-open-rider-notif]").forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await updateDoc(doc(db, "users", state.firebaseUser.uid, "notifications", b.dataset.openRiderNotif), { read: true });
+      } catch { /* ignore */ }
+      state.activePortal = "RIDER";
+      closeModal();
+      renderAll();
+    };
+  });
 }
 
 function openModal(title, html) {
