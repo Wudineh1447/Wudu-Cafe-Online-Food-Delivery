@@ -1,9 +1,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
@@ -1784,35 +1786,58 @@ function renderUnauthorizedDomainHelper() {
   `;
 }
 
+getRedirectResult(auth).catch((err) => {
+  if (err && err.code) {
+    console.warn("Redirect sign-in result:", err.code, err.message);
+    toast(`Google Sign-In: ${err.code}`);
+  }
+});
+
 async function triggerGoogleSignIn(domainHelpTargetEl = null) {
+  const googleBtn = document.getElementById("modalGoogleBtn");
+  if (googleBtn) {
+    googleBtn.disabled = true;
+    googleBtn.textContent = "Opening Google Sign-In...";
+  }
   try {
     await signInWithPopup(auth, googleProvider);
     closeModal();
     toast("Signed in with Google!");
   } catch (err) {
     console.error("Google Sign-In error:", err);
+    if (googleBtn) {
+      googleBtn.disabled = false;
+      googleBtn.textContent = "🌐 Continue with Google (Recommended • Live Kitchen Sync)";
+    }
     if (err.code === "auth/unauthorized-domain") {
-      if (domainHelpTargetEl) {
-        domainHelpTargetEl.innerHTML = renderUnauthorizedDomainHelper();
-        const copyBtn = document.getElementById("copyHostDomainBtn");
-        if (copyBtn) {
-          copyBtn.onclick = async () => {
-            await navigator.clipboard.writeText(window.location.hostname);
-            toast("Domain copied! Paste it in Firebase Authorized domains.");
-          };
-        }
-      } else {
-        openModal("Enable Google Sign-In on Website", renderUnauthorizedDomainHelper());
-        const copyBtn = document.getElementById("copyHostDomainBtn");
-        if (copyBtn) {
-          copyBtn.onclick = async () => {
-            await navigator.clipboard.writeText(window.location.hostname);
-            toast("Domain copied!");
-          };
-        }
+      const html = renderUnauthorizedDomainHelper();
+      if (domainHelpTargetEl) domainHelpTargetEl.innerHTML = html;
+      else openModal("Enable Google Sign-In on Website", html);
+      const copyBtn = document.getElementById("copyHostDomainBtn");
+      if (copyBtn) {
+        copyBtn.onclick = async () => {
+          await navigator.clipboard.writeText(window.location.hostname);
+          toast("Domain copied! Paste it in Firebase Authorized domains.");
+        };
       }
+      return;
+    }
+
+    const fallbackHtml = `
+      <div class="auth-domain-box">
+        <strong>Google Sign-In Notice (${esc(err.code || "error")})</strong>
+        <p style="margin:6px 0;">${esc(err.message || "Popup could not complete.")}</p>
+        <button type="button" class="btn btn-primary btn-sm" id="googleRedirectFallbackBtn">Try Redirect Sign-In Instead</button>
+      </div>
+    `;
+    if (domainHelpTargetEl) {
+      domainHelpTargetEl.innerHTML = fallbackHtml;
     } else {
-      toast(err.message || "Google sign-in failed.");
+      openModal("Google Sign-In", fallbackHtml);
+    }
+    const redirBtn = document.getElementById("googleRedirectFallbackBtn");
+    if (redirBtn) {
+      redirBtn.onclick = () => signInWithRedirect(auth, googleProvider);
     }
   }
 }
