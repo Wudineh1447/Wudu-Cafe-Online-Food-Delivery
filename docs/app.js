@@ -2539,7 +2539,7 @@ if (closeAppBannerBtn && appDownloadBanner) {
   };
 }
 const notifyApkDownload = () => {
-  toast("Downloading WuduCafe.apk... Once downloaded, tap the file to install Wudu Cafe on Android.");
+  toast("Downloading WuduCafe.apk (30 MB)... Open the downloaded file to install Wudu Cafe on Android.");
 };
 if (downloadApkBannerBtn) downloadApkBannerBtn.onclick = notifyApkDownload;
 if (footerApkBtn) footerApkBtn.onclick = notifyApkDownload;
