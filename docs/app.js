@@ -2523,5 +2523,26 @@ document.getElementById("ordersToMenuBtn").onclick = () => {
   renderAll();
 };
 
+// Smart Android App Download Banner
+const appDownloadBanner = document.getElementById("appDownloadBanner");
+const closeAppBannerBtn = document.getElementById("closeAppBannerBtn");
+const downloadApkBannerBtn = document.getElementById("downloadApkBannerBtn");
+const footerApkBtn = document.getElementById("footerApkBtn");
+
+if (appDownloadBanner && sessionStorage.getItem("wudu_hide_apk_banner") === "1") {
+  appDownloadBanner.classList.add("hidden");
+}
+if (closeAppBannerBtn && appDownloadBanner) {
+  closeAppBannerBtn.onclick = () => {
+    appDownloadBanner.classList.add("hidden");
+    sessionStorage.setItem("wudu_hide_apk_banner", "1");
+  };
+}
+const notifyApkDownload = () => {
+  toast("Downloading WuduCafe.apk... Once downloaded, tap the file to install Wudu Cafe on Android.");
+};
+if (downloadApkBannerBtn) downloadApkBannerBtn.onclick = notifyApkDownload;
+if (footerApkBtn) footerApkBtn.onclick = notifyApkDownload;
+
 // Initial Paint
 renderAll();

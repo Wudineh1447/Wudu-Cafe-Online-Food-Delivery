@@ -8,10 +8,41 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <div id="app">
+    <!-- Smart Android App Download Banner (matches mobile browser install bar) -->
+    <div id="appDownloadBanner" class="app-install-banner" role="region" aria-label="Download Wudu Cafe Android App">
+      <div class="app-banner-inner">
+        <button type="button" id="closeAppBannerBtn" class="app-banner-close" aria-label="Dismiss app banner">✕</button>
+        <div class="app-banner-icon">
+          <img
+            src="https://raw.githubusercontent.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/main/app/src/main/res/drawable/wudu_cafe_icon_1796496072014.jpg"
+            alt="Wudu Cafe App Icon"
+            onerror="this.style.display='none';"
+          />
+          <span class="android-chip" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="#ffffff">
+              <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.29-.55-.38-.84-.22-.3.16-.42.54-.26.85l1.84 3.18C4.83 10.69 3.63 12.69 3.5 15h17c-.13-2.31-1.33-4.31-2.9-5.52zM8.5 13a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm7 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/>
+            </svg>
+          </span>
+        </div>
+        <div class="app-banner-copy">
+          <strong>Download the Wudu Cafe App (APK)</strong>
+          <div class="app-banner-stars">★★★★★ <span>Fast Ordering &amp; Live Rider Map</span></div>
+        </div>
+        <a
+          id="downloadApkBannerBtn"
+          class="app-download-btn"
+          href="https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/latest/download/WuduCafe.apk"
+          download="WuduCafe.apk"
+        >
+          ⬇ Download
+        </a>
+      </div>
+    </div>
+
     <!-- Top Promo Strip -->
     <div class="promo-strip">
       <span>🇪🇹 Addis Ababa Delivery • Pay via <strong>Telebirr</strong>, <strong>CBE</strong> &amp; <strong>CBE Birr</strong> • Use code <strong>WUDU10</strong> for 10% OFF orders 250+ ETB</span>
@@ -212,6 +243,12 @@
           <p>Smart Online Food Ordering &amp; Delivery Platform • Addis Ababa, Ethiopia</p>
         </div>
         <div class="footer-payments">
+          <a
+            id="footerApkBtn"
+            class="pay-tag apk-tag"
+            href="https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/latest/download/WuduCafe.apk"
+            download="WuduCafe.apk"
+          >⬇ Android APK</a>
           <span class="pay-tag telebirr">Telebirr</span>
           <span class="pay-tag cbe">CBE</span>
           <span class="pay-tag cbebirr">CBE Birr</span>
@@ -244,6 +281,6 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>
