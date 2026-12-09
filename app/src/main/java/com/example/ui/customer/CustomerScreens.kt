@@ -1,5 +1,8 @@
 package com.example.ui.customer
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,14 +32,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeliveryDining
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -57,6 +70,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,8 +85,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,13 +106,19 @@ import com.example.data.model.PaymentMethod
 import com.example.data.model.Promotion
 import com.example.data.model.Review
 import com.example.data.model.UserProfile
+import com.example.data.model.WishlistItem
+import com.example.ui.auth.BiometricAvailability
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.InteractiveDeliveryMapCard
 import com.example.ui.components.OrderStatusBadge
 import com.example.ui.components.OrderTimelineStepper
 import com.example.ui.components.PaymentBadge
 import com.example.ui.components.PaymentMethodIcon
 import com.example.ui.components.ProductFoodImage
+import com.example.ui.components.fetchCurrentDeviceLocation
 import com.example.ui.components.formatEtb
+import com.example.ui.components.guessSubCityCoords
+import com.example.ui.components.hasLocationPermission
 import com.example.ui.state.UiState
 import com.example.ui.theme.CbeBirrAmber
 import com.example.ui.theme.CbePurple
@@ -104,6 +128,7 @@ import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SageSuccess
 import com.example.ui.theme.TelebirrGreen
 import com.example.ui.theme.TerracottaPrimary
+import kotlin.math.roundToInt
 
 @Composable
 fun CustomerMenuScreen(
@@ -111,28 +136,37 @@ fun CustomerMenuScreen(
     productsState: UiState<List<MenuProduct>>,
     promotionsState: UiState<List<Promotion>>,
     cartItems: List<CartItem>,
+    wishlistIds: Set<String>,
     isAdmin: Boolean,
     onSeedMenu: () -> Unit,
-    onAddToCart: (MenuProduct, String) -> Unit,
+    onAddToCart: (MenuProduct, String, Int) -> Unit,
+    onBuyNow: (MenuProduct, Int, String) -> Unit,
+    onToggleWishlist: (MenuProduct, Boolean) -> Unit,
     onUpdateQty: (String, String, Int) -> Unit,
     onOpenCart: () -> Unit,
     onOpenAiAssistant: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var showFavoritesOnly by remember { mutableStateOf(false) }
     var selectedProductForDetail by remember { mutableStateOf<MenuProduct?>(null) }
 
     val categories = (categoriesState as? UiState.Success)?.data.orEmpty()
     val products = (productsState as? UiState.Success)?.data.orEmpty()
     val promotions = (promotionsState as? UiState.Success)?.data.orEmpty()
+    val featuredProducts = remember(products) {
+        products.filter { it.featured || it.ratingAvg >= 4.8 }.take(6)
+    }
 
-    val filteredProducts = remember(products, searchQuery, selectedCategoryId) {
+    val filteredProducts = remember(products, searchQuery, selectedCategoryId, showFavoritesOnly, wishlistIds) {
         products.filter { prod ->
+            val matchesFav = !showFavoritesOnly || prod.id in wishlistIds
             val matchesCat = selectedCategoryId == null || prod.categoryId == selectedCategoryId
             val matchesSearch = searchQuery.isBlank() ||
                 prod.name.contains(searchQuery, ignoreCase = true) ||
-                prod.description.contains(searchQuery, ignoreCase = true)
-            matchesCat && matchesSearch
+                prod.description.contains(searchQuery, ignoreCase = true) ||
+                prod.categoryName.contains(searchQuery, ignoreCase = true)
+            matchesFav && matchesCat && matchesSearch
         }
     }
 
@@ -206,7 +240,7 @@ fun CustomerMenuScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search buna, chechebsa, sandwiches...") },
+                    placeholder = { Text("Search buna, chechebsa, clubs, juice...") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
@@ -221,6 +255,64 @@ fun CustomerMenuScreen(
                         .fillMaxWidth()
                         .testTag("menu_search_input")
                 )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Buna", "Chechebsa", "Chicken", "Mango", "Croissant")) { suggestion ->
+                        Surface(
+                            onClick = {
+                                searchQuery = if (searchQuery.equals(suggestion, ignoreCase = true)) "" else suggestion
+                            },
+                            color = if (searchQuery.equals(suggestion, ignoreCase = true)) {
+                                TerracottaPrimary.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            },
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (searchQuery.equals(suggestion, ignoreCase = true)) TerracottaPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (promotions.any { it.active }) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(promotions.filter { it.active }, key = { "promo_${it.id}" }) { promo ->
+                            Surface(
+                                color = SaffronGold.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.LocalOffer, contentDescription = null, tint = SaffronGold, modifier = Modifier.size(18.dp))
+                                    Column {
+                                        Text(
+                                            text = "${promo.code} • ${promo.discountPercent}% OFF",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${promo.title} (Min ${formatEtb(promo.minOrderEtb)})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item {
@@ -268,14 +360,69 @@ fun CustomerMenuScreen(
                 }
             }
 
-            if (categories.isNotEmpty()) {
+            if (featuredProducts.isNotEmpty() && searchQuery.isBlank() && selectedCategoryId == null && !showFavoritesOnly) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Best Sellers & Top Rated",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Popular picks",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(featuredProducts, key = { "feat_${it.id}" }) { feat ->
+                                FeaturedShowcaseCard(
+                                    product = feat,
+                                    isWishlisted = feat.id in wishlistIds,
+                                    onToggleWishlist = { onToggleWishlist(feat, feat.id in wishlistIds) },
+                                    onOpenDetail = { selectedProductForDetail = feat },
+                                    onAddQuick = { onAddToCart(feat, "", 1) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (categories.isNotEmpty() || wishlistIds.isNotEmpty()) {
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             FilterChip(
-                                selected = selectedCategoryId == null,
-                                onClick = { selectedCategoryId = null },
+                                selected = selectedCategoryId == null && !showFavoritesOnly,
+                                onClick = {
+                                    selectedCategoryId = null
+                                    showFavoritesOnly = false
+                                },
                                 label = { Text("All Menu") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = TerracottaPrimary,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = showFavoritesOnly,
+                                onClick = { showFavoritesOnly = !showFavoritesOnly },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (showFavoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Favorites (${wishlistIds.size})") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = TerracottaPrimary,
                                     selectedLabelColor = Color.White
@@ -325,9 +472,17 @@ fun CustomerMenuScreen(
                     if (filteredProducts.isEmpty()) {
                         item {
                             EmptyStateCard(
-                                icon = Icons.Rounded.Coffee,
-                                title = if (products.isEmpty()) "Wudu Cafe menu is ready to initialize" else "No matching dishes",
-                                subtitle = if (products.isEmpty()) "Ask Admin to publish the menu or load starter dishes now." else "Try clearing your search or category filter.",
+                                icon = if (showFavoritesOnly) Icons.Rounded.FavoriteBorder else Icons.Rounded.Coffee,
+                                title = when {
+                                    showFavoritesOnly -> "No saved favorites yet"
+                                    products.isEmpty() -> "Wudu Cafe menu is ready to initialize"
+                                    else -> "No matching dishes"
+                                },
+                                subtitle = when {
+                                    showFavoritesOnly -> "Tap the heart icon on any food item to save it to your Wishlist."
+                                    products.isEmpty() -> "Ask Admin to publish the menu or load starter dishes now."
+                                    else -> "Try clearing your search or category filter."
+                                },
                                 actionLabel = if (products.isEmpty() && isAdmin) "Load Starter Cafe Menu" else null,
                                 onAction = if (products.isEmpty() && isAdmin) onSeedMenu else null
                             )
@@ -335,11 +490,14 @@ fun CustomerMenuScreen(
                     } else {
                         items(filteredProducts, key = { it.id }) { product ->
                             val qtyInCart = cartItems.filter { it.product.id == product.id }.sumOf { it.quantity }
+                            val saved = product.id in wishlistIds
                             MenuProductCard(
                                 product = product,
                                 qtyInCart = qtyInCart,
+                                isWishlisted = saved,
+                                onToggleWishlist = { onToggleWishlist(product, saved) },
                                 onOpenDetail = { selectedProductForDetail = product },
-                                onAddQuick = { onAddToCart(product, "") },
+                                onAddQuick = { onAddToCart(product, "", 1) },
                                 onDecrementQuick = {
                                     val firstNote = cartItems.firstOrNull { it.product.id == product.id }?.notes ?: ""
                                     onUpdateQty(product.id, firstNote, -1)
@@ -401,14 +559,119 @@ fun CustomerMenuScreen(
     }
 
     selectedProductForDetail?.let { product ->
+        val isSaved = product.id in wishlistIds
         ProductDetailSheet(
             product = product,
+            isWishlisted = isSaved,
+            onToggleWishlist = { onToggleWishlist(product, isSaved) },
             onDismiss = { selectedProductForDetail = null },
-            onAddToBag = { notes ->
-                onAddToCart(product, notes)
+            onAddToBag = { qty, notes ->
+                onAddToCart(product, notes, qty)
                 selectedProductForDetail = null
+            },
+            onBuyNow = { qty, notes ->
+                selectedProductForDetail = null
+                onBuyNow(product, qty, notes)
             }
         )
+    }
+}
+
+@Composable
+private fun FeaturedShowcaseCard(
+    product: MenuProduct,
+    isWishlisted: Boolean,
+    onToggleWishlist: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onAddQuick: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .width(172.dp)
+            .clickable(onClick = onOpenDetail)
+            .testTag("featured_card_${product.id}")
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(106.dp)
+                    .clip(RoundedCornerShape(14.dp))
+            ) {
+                ProductFoodImage(
+                    imageBase64 = product.imageBase64,
+                    imageKey = product.imageKey,
+                    contentDescription = product.name,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    color = SaffronGold,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
+                    Text(
+                        text = "Top Pick",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onToggleWishlist,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isWishlisted) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Save to wishlist",
+                        tint = if (isWishlisted) TerracottaPrimary else Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = product.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = SaffronGold, modifier = Modifier.size(13.dp))
+                Text("${product.ratingAvg} (${product.ratingCount})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = formatEtb(product.priceEtb),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    onClick = onAddQuick,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add ${product.name}",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(6.dp).size(16.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -416,6 +679,8 @@ fun CustomerMenuScreen(
 private fun MenuProductCard(
     product: MenuProduct,
     qtyInCart: Int,
+    isWishlisted: Boolean,
+    onToggleWishlist: () -> Unit,
     onOpenDetail: () -> Unit,
     onAddQuick: () -> Unit,
     onDecrementQuick: () -> Unit
@@ -433,15 +698,38 @@ private fun MenuProductCard(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ProductFoodImage(
-                imageBase64 = product.imageBase64,
-                imageKey = product.imageKey,
-                contentDescription = product.name,
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
                     .size(104.dp)
                     .clip(RoundedCornerShape(16.dp))
-            )
+            ) {
+                ProductFoodImage(
+                    imageBase64 = product.imageBase64,
+                    imageKey = product.imageKey,
+                    contentDescription = product.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(28.dp)
+                        .clickable(onClick = onToggleWishlist)
+                        .testTag("wishlist_toggle_${product.id}")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isWishlisted) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isWishlisted) "Remove from wishlist" else "Save to wishlist",
+                            tint = if (isWishlisted) TerracottaPrimary else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -462,7 +750,7 @@ private fun MenuProductCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${product.ratingAvg}",
+                        text = "${product.ratingAvg} (${product.ratingCount})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -499,14 +787,14 @@ private fun MenuProductCard(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = SageSuccess,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(Modifier.width(3.dp))
                             Text(
-                                text = "${product.prepTimeMinutes} min",
+                                text = "Fresh • ${product.prepTimeMinutes} min",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SageSuccess
                             )
                         }
                     }
@@ -558,38 +846,106 @@ private fun MenuProductCard(
 @Composable
 private fun ProductDetailSheet(
     product: MenuProduct,
+    isWishlisted: Boolean,
+    onToggleWishlist: () -> Unit,
     onDismiss: () -> Unit,
-    onAddToBag: (String) -> Unit
+    onAddToBag: (Int, String) -> Unit,
+    onBuyNow: (Int, String) -> Unit
 ) {
-    var notes by remember { mutableStateOf("") }
+    var quantity by remember(product.id) { mutableIntStateOf(1) }
+    var selectedOption by remember(product.id) { mutableStateOf("Regular") }
+    var customNotes by remember(product.id) { mutableStateOf("") }
+    val options = listOf("Regular", "Extra Hot / Fresh", "Less Sugar", "Extra Spice / Honey")
+    val combinedNotes = buildString {
+        if (selectedOption != "Regular") append(selectedOption)
+        if (customNotes.isNotBlank()) {
+            if (isNotEmpty()) append(" • ")
+            append(customNotes.trim())
+        }
+    }.take(120)
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ProductFoodImage(
-                imageBase64 = product.imageBase64,
-                imageKey = product.imageKey,
-                contentDescription = product.name,
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp)
+                    .height(200.dp)
                     .clip(RoundedCornerShape(18.dp))
-            )
+            ) {
+                ProductFoodImage(
+                    imageBase64 = product.imageBase64,
+                    imageKey = product.imageKey,
+                    contentDescription = product.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    color = if (product.active) SageSuccess else MaterialTheme.colorScheme.error,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = if (product.active) "Available • ${product.prepTimeMinutes} min" else "Unavailable",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    onClick = onToggleWishlist,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isWishlisted) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isWishlisted) "Remove from wishlist" else "Add to wishlist",
+                            tint = if (isWishlisted) TerracottaPrimary else Color.White
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = product.name,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = product.categoryName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(Icons.Rounded.Star, contentDescription = null, tint = SaffronGold, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = "${product.ratingAvg} (${product.ratingCount} ratings)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = product.name,
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                }
                 Text(
                     text = formatEtb(product.priceEtb),
                     style = MaterialTheme.typography.titleLarge,
@@ -597,29 +953,93 @@ private fun ProductDetailSheet(
                     fontWeight = FontWeight.Bold
                 )
             }
+
             Text(
                 text = product.description,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Text("Customize Preparation", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(options) { opt ->
+                    FilterChip(
+                        selected = selectedOption == opt,
+                        onClick = { selectedOption = opt },
+                        label = { Text(opt) }
+                    )
+                }
+            }
+
             OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it.take(120) },
+                value = customNotes,
+                onValueChange = { customNotes = it.take(80) },
                 label = { Text("Special preparation note (optional)") },
-                placeholder = { Text("e.g., Less sugar, extra cardamom, spicy") },
+                placeholder = { Text("e.g., No onion, separate sauce") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(
-                onClick = { onAddToBag(notes) },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("confirm_add_detail_button")
+
+            // Quantity Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Add to Bag • ${formatEtb(product.priceEtb)}")
+                Text("Quantity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { if (quantity > 1) quantity-- }) {
+                            Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity")
+                        }
+                        Text(
+                            text = "$quantity",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        IconButton(onClick = { if (quantity < 20) quantity++ }) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Increase quantity")
+                        }
+                    }
+                }
+            }
+
+            val lineTotal = product.priceEtb * quantity
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onAddToBag(quantity, combinedNotes) },
+                    enabled = product.active,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .testTag("confirm_add_detail_button")
+                ) {
+                    Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add to Cart")
+                }
+                Button(
+                    onClick = { onBuyNow(quantity, combinedNotes) },
+                    enabled = product.active,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .testTag("buy_now_detail_button")
+                ) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Buy Now • ${formatEtb(lineTotal)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -645,6 +1065,8 @@ fun CheckoutBottomSheet(
         subCity: String,
         streetDetails: String,
         landmark: String,
+        deliveryLat: Double,
+        deliveryLng: Double,
         paymentMethod: PaymentMethod,
         paymentReference: String,
         payerAccount: String,
@@ -652,6 +1074,7 @@ fun CheckoutBottomSheet(
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val defaultAddr = addresses.firstOrNull { it.defaultAddress } ?: addresses.firstOrNull()
 
     var customerName by remember(userProfile) { mutableStateOf(userProfile?.displayName ?: "") }
@@ -662,6 +1085,37 @@ fun CheckoutBottomSheet(
     var subCity by remember(defaultAddr) { mutableStateOf(defaultAddr?.subCity ?: "Bole") }
     var streetDetails by remember(defaultAddr) { mutableStateOf(defaultAddr?.streetDetails ?: "") }
     var landmark by remember(defaultAddr) { mutableStateOf(defaultAddr?.landmark ?: "") }
+
+    val initialPin = remember(defaultAddr) {
+        if (defaultAddr != null && (defaultAddr.latitude != 0.0 || defaultAddr.longitude != 0.0)) {
+            defaultAddr.latitude to defaultAddr.longitude
+        } else {
+            guessSubCityCoords(defaultAddr?.subCity ?: "Bole")
+        }
+    }
+    var deliveryLat by remember(defaultAddr) { mutableStateOf(initialPin.first) }
+    var deliveryLng by remember(defaultAddr) { mutableStateOf(initialPin.second) }
+    var gpsStatusMsg by remember { mutableStateOf<String?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            fetchCurrentDeviceLocation(
+                context = context,
+                onSuccess = { lat, lng ->
+                    deliveryLat = lat
+                    deliveryLng = lng
+                    gpsStatusMsg = "GPS delivery pin locked!"
+                },
+                onError = { err -> gpsStatusMsg = err }
+            )
+        } else {
+            gpsStatusMsg = "Location permission denied. Tap the map to pin manually."
+        }
+    }
 
     var promoInput by remember { mutableStateOf("") }
     var selectedPayment by remember { mutableStateOf(PaymentMethod.TELEBIRR) }
@@ -779,6 +1233,14 @@ fun CheckoutBottomSheet(
                                 streetDetails = addr.streetDetails
                                 landmark = addr.landmark
                                 customerPhone = addr.phone
+                                if (addr.latitude != 0.0 || addr.longitude != 0.0) {
+                                    deliveryLat = addr.latitude
+                                    deliveryLng = addr.longitude
+                                } else {
+                                    val guessed = guessSubCityCoords(addr.subCity)
+                                    deliveryLat = guessed.first
+                                    deliveryLng = guessed.second
+                                }
                             },
                             label = { Text("${addr.label} (${addr.subCity})") }
                         )
@@ -841,6 +1303,41 @@ fun CheckoutBottomSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            InteractiveDeliveryMapCard(
+                deliveryLat = deliveryLat,
+                deliveryLng = deliveryLng,
+                destinationLabel = streetDetails.ifBlank { subCity.ifBlank { "Delivery Location" } },
+                editable = true,
+                onLocationPicked = { lat, lng ->
+                    deliveryLat = lat
+                    deliveryLng = lng
+                    gpsStatusMsg = "Pin placed on delivery map"
+                },
+                onRequestGps = {
+                    if (hasLocationPermission(context)) {
+                        fetchCurrentDeviceLocation(
+                            context = context,
+                            onSuccess = { lat, lng ->
+                                deliveryLat = lat
+                                deliveryLng = lng
+                                gpsStatusMsg = "GPS delivery pin locked!"
+                            },
+                            onError = { err -> gpsStatusMsg = err }
+                        )
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    }
+                }
+            )
+            gpsStatusMsg?.let { msg ->
+                Text(msg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
 
             // Payment Method Selection (Telebirr, CBE, CBE Birr)
             Text("Ethiopian Payment Method", style = MaterialTheme.typography.titleMedium)
@@ -957,6 +1454,8 @@ fun CheckoutBottomSheet(
                         subCity,
                         streetDetails,
                         landmark,
+                        deliveryLat,
+                        deliveryLng,
                         selectedPayment,
                         paymentRef,
                         payerAccount,
@@ -971,7 +1470,7 @@ fun CheckoutBottomSheet(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
                     .testTag("place_order_button")
             ) {
                 if (isSubmitting) {
@@ -1012,9 +1511,12 @@ fun CustomerOrdersScreen(
     ordersState: UiState<List<Order>>,
     isSubmitting: Boolean,
     onCancelOrder: (Order) -> Unit,
+    onConfirmDelivery: (Order) -> Unit,
+    onReorder: (Order) -> Unit,
     onSubmitReview: (Order, Int, String, () -> Unit) -> Unit
 ) {
     var orderToReview by remember { mutableStateOf<Order?>(null) }
+    var receiptOrder by remember { mutableStateOf<Order?>(null) }
 
     when (ordersState) {
         is UiState.Loading -> {
@@ -1058,6 +1560,9 @@ fun CustomerOrdersScreen(
                         CustomerOrderCard(
                             order = order,
                             onCancel = { onCancelOrder(order) },
+                            onConfirmDelivery = { onConfirmDelivery(order) },
+                            onReorder = { onReorder(order) },
+                            onViewReceipt = { receiptOrder = order },
                             onReviewClick = { orderToReview = order }
                         )
                     }
@@ -1076,15 +1581,29 @@ fun CustomerOrdersScreen(
             }
         )
     }
+
+    receiptOrder?.let { target ->
+        DigitalReceiptDialog(order = target, onDismiss = { receiptOrder = null })
+    }
 }
 
 @Composable
 private fun CustomerOrderCard(
     order: Order,
     onCancel: () -> Unit,
+    onConfirmDelivery: () -> Unit,
+    onReorder: () -> Unit,
+    onViewReceipt: () -> Unit,
     onReviewClick: () -> Unit
 ) {
     val status = order.parsedStatus()
+    val effectivePin = remember(order) {
+        if (order.deliveryLat != 0.0 || order.deliveryLng != 0.0) {
+            order.deliveryLat to order.deliveryLng
+        } else {
+            guessSubCityCoords(order.deliverySubCity)
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(20.dp),
@@ -1097,7 +1616,7 @@ private fun CustomerOrderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = order.orderNumber,
                         style = MaterialTheme.typography.titleLarge,
@@ -1109,15 +1628,55 @@ private fun CustomerOrderCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                OrderStatusBadge(status = status)
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OrderStatusBadge(status = status)
+                    if (status != OrderStatus.DELIVERED && status != OrderStatus.CANCELLED) {
+                        Text(
+                            text = order.estimatedDeliveryLabel(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
 
             OrderTimelineStepper(status = status)
 
-            PaymentBadge(
-                method = order.parsedPaymentMethod(),
-                status = order.parsedPaymentStatus()
-            )
+            if (status in listOf(
+                    OrderStatus.CONFIRMED,
+                    OrderStatus.PREPARING,
+                    OrderStatus.READY_FOR_PICKUP,
+                    OrderStatus.OUT_FOR_DELIVERY
+                )
+            ) {
+                InteractiveDeliveryMapCard(
+                    deliveryLat = effectivePin.first,
+                    deliveryLng = effectivePin.second,
+                    riderLat = order.riderLat,
+                    riderLng = order.riderLng,
+                    cafeLat = order.cafeLat,
+                    cafeLng = order.cafeLng,
+                    destinationLabel = "${order.deliveryStreetDetails}, ${order.deliverySubCity}",
+                    locationVerifiedForRider = order.locationSharedToRider
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PaymentBadge(
+                    method = order.parsedPaymentMethod(),
+                    status = order.parsedPaymentStatus()
+                )
+                TextButton(onClick = onViewReceipt) {
+                    Icon(Icons.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Receipt")
+                }
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 order.items.forEach { item ->
@@ -1163,6 +1722,42 @@ private fun CustomerOrderCard(
                 }
             }
 
+            if (status == OrderStatus.OUT_FOR_DELIVERY || (status == OrderStatus.DELIVERED && !order.customerConfirmedDelivery)) {
+                Button(
+                    onClick = onConfirmDelivery,
+                    colors = ButtonDefaults.buttonColors(containerColor = SageSuccess, contentColor = Color.White),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("customer_confirm_delivery_${order.id}")
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Confirm Received (Dersognal)", fontWeight = FontWeight.Bold)
+                }
+            } else if (order.customerConfirmedDelivery) {
+                Surface(
+                    color = SageSuccess.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = SageSuccess, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Delivery Confirmed Received ✓",
+                            color = SageSuccess,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1183,11 +1778,18 @@ private fun CustomerOrderCard(
                             Text("Cancel")
                         }
                     }
+                    if (status == OrderStatus.DELIVERED || status == OrderStatus.CANCELLED) {
+                        OutlinedButton(onClick = onReorder) {
+                            Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Order Again")
+                        }
+                    }
                     if (status == OrderStatus.DELIVERED && !order.reviewed) {
                         Button(onClick = onReviewClick) {
                             Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Rate Order")
+                            Text("Rate")
                         }
                     }
                     if (order.reviewed) {
@@ -1201,6 +1803,55 @@ private fun CustomerOrderCard(
             }
         }
     }
+}
+
+@Composable
+private fun DigitalReceiptDialog(order: Order, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Digital Receipt • ${order.orderNumber}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${order.customerName} (${order.customerPhone})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Address: ${order.deliverySubCity}, ${order.deliveryStreetDetails}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider()
+                order.items.forEach { item ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${item.quantity}x ${item.productName}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(formatEtb(item.lineTotalEtb), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                HorizontalDivider()
+                SummaryRow("Subtotal", formatEtb(order.subtotalEtb))
+                SummaryRow("Delivery Fee", formatEtb(order.deliveryFeeEtb))
+                if (order.discountEtb > 0) {
+                    SummaryRow("Promo (${order.promoCode})", "-${formatEtb(order.discountEtb)}", SageSuccess)
+                }
+                SummaryRow("Total Paid", formatEtb(order.totalEtb), MaterialTheme.colorScheme.primary, bold = true)
+                HorizontalDivider()
+                Text(
+                    text = "Method: ${order.parsedPaymentMethod().displayName} • Ref: ${order.paymentReference}",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Text(
+                    text = "Payment Status: ${order.parsedPaymentStatus().label}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (order.parsedPaymentStatus().name == "VERIFIED") SageSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    )
 }
 
 @Composable
@@ -1257,19 +1908,38 @@ private fun ReviewOrderDialog(
 fun CustomerAccountScreen(
     userProfile: UserProfile?,
     addressesState: UiState<List<DeliveryAddress>>,
+    wishlistItems: List<WishlistItem>,
+    products: List<MenuProduct>,
     notificationsState: UiState<List<AppNotification>>,
     reviewsState: UiState<List<Review>>,
     isSubmitting: Boolean,
-    onSaveAddress: (String, String, String, String, String, Boolean, () -> Unit) -> Unit,
+    isPortalSwitcherVisible: Boolean = false,
+    isAdmin: Boolean = false,
+    isRiderUnlocked: Boolean = false,
+    biometricEnabled: Boolean = false,
+    biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    useSystemFont: Boolean = true,
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onToggleSystemFont: (Boolean) -> Unit = {},
+    onSwitchToRider: () -> Unit = {},
+    onConnectGoogleAccount: (() -> Unit)? = null,
+    onSaveAddress: (String, String, String, String, String, Boolean, Double, Double, () -> Unit) -> Unit,
     onDeleteAddress: (String) -> Unit,
+    onAddToCart: (MenuProduct) -> Unit,
+    onRemoveFromWishlist: (MenuProduct) -> Unit,
     onUpdateProfile: (String, String) -> Unit,
     onMarkNotificationRead: (AppNotification) -> Unit,
     onOpenPortalSwitcher: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val fontScalePercent = (configuration.fontScale * 100f).roundToInt()
+    val clipboard = LocalClipboardManager.current
+
     var showAddAddressDialog by remember { mutableStateOf(false) }
     var editName by remember(userProfile) { mutableStateOf(userProfile?.displayName ?: "") }
     var editPhone by remember(userProfile) { mutableStateOf(userProfile?.phone ?: "") }
+    var copiedAccountId by remember { mutableStateOf(false) }
 
     val addresses = (addressesState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
@@ -1293,31 +1963,272 @@ fun CustomerAccountScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
                     )
-                    Text(
-                        text = userProfile?.email ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFD9C5B8)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = onOpenPortalSwitcher,
-                            colors = ButtonDefaults.buttonColors(containerColor = SaffronGold),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("switch_portal_button")
+                    val contactLine = listOfNotNull(
+                        userProfile?.phone?.takeIf { it.isNotBlank() },
+                        userProfile?.email?.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    if (contactLine.isNotBlank()) {
+                        Text(
+                            text = contactLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFD9C5B8)
+                        )
+                    }
+
+                    val accountId = userProfile?.userId.orEmpty()
+                    if (accountId.isNotBlank() && accountId != "guest") {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Switch Portal (Admin/Rider)")
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = "Account ID",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SaffronGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = accountId,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("customer_account_id_text")
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(accountId))
+                                            copiedAccountId = true
+                                        },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = SaffronGold),
+                                        modifier = Modifier.testTag("copy_account_id_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = "Copy Account ID",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (copiedAccountId) "Copied" else "Copy ID")
+                                    }
+                                }
+                                Text(
+                                    text = if (accountId.startsWith("local_")) {
+                                        "To become a Wudu Cafe Rider, connect a Google account below so Admin can add your Account ID."
+                                    } else if (!isRiderUnlocked) {
+                                        "Share this Account ID with Wudu Cafe Admin if you want to become a Rider."
+                                    } else {
+                                        "Your Account ID is approved as a Wudu Cafe Rider."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFD9C5B8)
+                                )
+                                if (accountId.startsWith("local_") && onConnectGoogleAccount != null) {
+                                    OutlinedButton(
+                                        onClick = onConnectGoogleAccount,
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SaffronGold),
+                                        border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.65f)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 44.dp)
+                                            .testTag("connect_google_for_rider_button")
+                                    ) {
+                                        Text("Connect Google Account for Live Rider ID")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (isAdmin && isPortalSwitcherVisible) {
+                            Button(
+                                onClick = onOpenPortalSwitcher,
+                                colors = ButtonDefaults.buttonColors(containerColor = SaffronGold, contentColor = Color.White),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("switch_portal_button")
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Switch Portal")
+                            }
+                        } else if (isRiderUnlocked) {
+                            Button(
+                                onClick = onSwitchToRider,
+                                colors = ButtonDefaults.buttonColors(containerColor = RiderTeal, contentColor = Color.White),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("switch_to_rider_portal_button")
+                            ) {
+                                Icon(Icons.Rounded.DeliveryDining, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Switch to Rider Portal")
+                            }
                         }
                         OutlinedButton(
                             onClick = onSignOut,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("account_sign_out_button")
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Sign Out")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Security & Display Settings
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Security & Display Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Fingerprint & Face Sign-In", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = when (biometricAvailability) {
+                                        BiometricAvailability.AVAILABLE -> "Optional biometric lock & quick unlock"
+                                        BiometricAvailability.NONE_ENROLLED -> "Enroll Fingerprint/Face in Phone Settings first"
+                                        BiometricAvailability.UNAVAILABLE -> "Biometric hardware unavailable on device"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = biometricEnabled,
+                            onCheckedChange = onToggleBiometric,
+                            enabled = biometricAvailability == BiometricAvailability.AVAILABLE || biometricEnabled,
+                            modifier = Modifier.testTag("settings_biometric_switch")
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Phone Font Style & Size", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "Automatically follows system font & scale ($fontScalePercent%)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = useSystemFont,
+                            onCheckedChange = onToggleSystemFont,
+                            modifier = Modifier.testTag("settings_system_font_switch")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Saved Wishlist
+        item {
+            Text("Saved Wishlist (${wishlistItems.size})", style = MaterialTheme.typography.titleLarge)
+        }
+        if (wishlistItems.isEmpty()) {
+            item {
+                Text(
+                    text = "Tap the heart icon on any dish in the Menu to save your favorites here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(wishlistItems, key = { "wish_${it.productId}" }) { wish ->
+                val matchedProduct = products.firstOrNull { it.id == wish.productId }
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ProductFoodImage(
+                            imageBase64 = matchedProduct?.imageBase64 ?: "",
+                            imageKey = matchedProduct?.imageKey ?: wish.imageKey,
+                            contentDescription = wish.productName,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(wish.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${wish.categoryName} • ${formatEtb(matchedProduct?.priceEtb ?: wish.priceEtb)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (matchedProduct != null && matchedProduct.active) {
+                            Button(
+                                onClick = { onAddToCart(matchedProduct) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Add")
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                val target = matchedProduct ?: MenuProduct(id = wish.productId, name = wish.productName)
+                                onRemoveFromWishlist(target)
+                            }
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove from wishlist", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -1480,8 +2391,8 @@ fun CustomerAccountScreen(
             defaultPhone = userProfile?.phone ?: "",
             isSubmitting = isSubmitting,
             onDismiss = { showAddAddressDialog = false },
-            onSave = { label, subCity, street, landmark, phone ->
-                onSaveAddress(label, subCity, street, landmark, phone, addresses.isEmpty()) {
+            onSave = { label, subCity, street, landmark, phone, lat, lng ->
+                onSaveAddress(label, subCity, street, landmark, phone, addresses.isEmpty(), lat, lng) {
                     showAddAddressDialog = false
                 }
             }
@@ -1494,29 +2405,90 @@ private fun AddAddressDialog(
     defaultPhone: String,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String) -> Unit
+    onSave: (String, String, String, String, String, Double, Double) -> Unit
 ) {
+    val context = LocalContext.current
     var label by remember { mutableStateOf("Home") }
     var subCity by remember { mutableStateOf("Bole") }
     var street by remember { mutableStateOf("") }
     var landmark by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf(defaultPhone) }
+    val defaultCoords = remember { guessSubCityCoords("Bole") }
+    var pinLat by remember { mutableStateOf(defaultCoords.first) }
+    var pinLng by remember { mutableStateOf(defaultCoords.second) }
+    var gpsMsg by remember { mutableStateOf<String?>(null) }
+
+    val locLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            fetchCurrentDeviceLocation(
+                context = context,
+                onSuccess = { lat, lng ->
+                    pinLat = lat
+                    pinLng = lng
+                    gpsMsg = "GPS location pinned"
+                },
+                onError = { err -> gpsMsg = err }
+            )
+        } else {
+            gpsMsg = "Location permission denied. Tap the map."
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New Delivery Address") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Label (Home / Office)") }, singleLine = true)
                 OutlinedTextField(value = subCity, onValueChange = { subCity = it }, label = { Text("Sub-City") }, singleLine = true)
                 OutlinedTextField(value = street, onValueChange = { street = it }, label = { Text("Street / Building *") }, singleLine = true)
                 OutlinedTextField(value = landmark, onValueChange = { landmark = it }, label = { Text("Landmark") }, singleLine = true)
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") }, singleLine = true)
+
+                InteractiveDeliveryMapCard(
+                    deliveryLat = pinLat,
+                    deliveryLng = pinLng,
+                    destinationLabel = label,
+                    editable = true,
+                    onLocationPicked = { lat, lng ->
+                        pinLat = lat
+                        pinLng = lng
+                        gpsMsg = "Custom pin set"
+                    },
+                    onRequestGps = {
+                        if (hasLocationPermission(context)) {
+                            fetchCurrentDeviceLocation(
+                                context = context,
+                                onSuccess = { lat, lng ->
+                                    pinLat = lat
+                                    pinLng = lng
+                                    gpsMsg = "GPS location pinned"
+                                },
+                                onError = { err -> gpsMsg = err }
+                            )
+                        } else {
+                            locLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    }
+                )
+                gpsMsg?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(label, subCity, street, landmark, phone) },
+                onClick = { onSave(label, subCity, street, landmark, phone, pinLat, pinLng) },
                 enabled = !isSubmitting && label.isNotBlank() && subCity.isNotBlank() && street.isNotBlank() && phone.isNotBlank()
             ) {
                 Text("Save")

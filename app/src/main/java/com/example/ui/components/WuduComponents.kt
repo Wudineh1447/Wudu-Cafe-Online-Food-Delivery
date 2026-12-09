@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -333,6 +334,7 @@ fun PortalSwitcherSheet(
     isRiderUnlocked: Boolean,
     onSelectPortal: (AppPortal) -> Unit,
     onUnlockSelfAsRider: () -> Unit,
+    onSignOut: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -367,35 +369,33 @@ fun PortalSwitcherSheet(
                 }
             )
 
-            PortalOptionCard(
-                portal = AppPortal.ADMIN,
-                icon = Icons.Rounded.Storefront,
-                accentColor = AdminIndigo,
-                selected = currentPortal == AppPortal.ADMIN,
-                unlocked = isAdminUnlocked,
-                lockedHint = "Admin access required (managed in Staff)",
-                onClick = {
-                    if (isAdminUnlocked) {
+            if (isAdminUnlocked) {
+                PortalOptionCard(
+                    portal = AppPortal.ADMIN,
+                    icon = Icons.Rounded.Storefront,
+                    accentColor = AdminIndigo,
+                    selected = currentPortal == AppPortal.ADMIN,
+                    unlocked = true,
+                    onClick = {
                         onSelectPortal(AppPortal.ADMIN)
                         onDismiss()
                     }
-                }
-            )
+                )
+            }
 
-            PortalOptionCard(
-                portal = AppPortal.RIDER,
-                icon = Icons.Rounded.DeliveryDining,
-                accentColor = RiderTeal,
-                selected = currentPortal == AppPortal.RIDER,
-                unlocked = isRiderUnlocked,
-                lockedHint = if (isAdminUnlocked) "Tap below to activate Rider mode for testing" else "Ask Admin to register your UID as a Rider",
-                onClick = {
-                    if (isRiderUnlocked) {
+            if (isRiderUnlocked) {
+                PortalOptionCard(
+                    portal = AppPortal.RIDER,
+                    icon = Icons.Rounded.DeliveryDining,
+                    accentColor = RiderTeal,
+                    selected = currentPortal == AppPortal.RIDER,
+                    unlocked = true,
+                    onClick = {
                         onSelectPortal(AppPortal.RIDER)
                         onDismiss()
                     }
-                }
-            )
+                )
+            }
 
             if (isAdminUnlocked && !isRiderUnlocked) {
                 Button(
@@ -403,11 +403,11 @@ fun PortalSwitcherSheet(
                         onUnlockSelfAsRider()
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = RiderTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = RiderTeal, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("activate_self_rider_button")
                 ) {
                     Text("Activate Rider Mode for My Account")
@@ -445,6 +445,23 @@ fun PortalSwitcherSheet(
                         )
                     }
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    onDismiss()
+                    onSignOut()
+                },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("portal_sheet_sign_out_button")
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Sign Out", fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(Modifier.height(12.dp))

@@ -51,6 +51,14 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidLat(val) {
+      return (val is int || val is float) && val >= -90 && val <= 90;
+    }
+
+    function isValidLng(val) {
+      return (val is int || val is float) && val >= -180 && val <= 180;
+    }
+
     function isValidDeliveryAddress(data) {
       return data.label is string && data.label.size() >= 1 && data.label.size() <= 40 &&
         data.subCity is string && data.subCity.size() >= 1 && data.subCity.size() <= 60 &&
@@ -58,8 +66,19 @@ service cloud.firestore {
         data.landmark is string && data.landmark.size() <= 160 &&
         data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 25 &&
         data.defaultAddress is bool &&
+        (!('latitude' in data) || isValidLat(data.latitude)) &&
+        (!('longitude' in data) || isValidLng(data.longitude)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWishlistItem(data) {
+      return data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 80 &&
+        data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60 &&
+        (data.priceEtb is int || data.priceEtb is float) && data.priceEtb > 0 &&
+        data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 60 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     function isValidNotification(data) {
@@ -102,6 +121,8 @@ service cloud.firestore {
         data.activeDeliveriesCount is int && data.activeDeliveriesCount >= 0 && data.activeDeliveriesCount <= 50 &&
         data.totalCompletedDeliveries is int && data.totalCompletedDeliveries >= 0 &&
         data.approved is bool &&
+        (!('currentLat' in data) || isValidLat(data.currentLat)) &&
+        (!('currentLng' in data) || isValidLng(data.currentLng)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -169,6 +190,14 @@ service cloud.firestore {
         (data.eligibleRiderUids.size() == 0 || data.eligibleRiderUids[0] is string) &&
         data.notes is string && data.notes.size() <= 300 &&
         data.reviewed is bool &&
+        (!('cafeLat' in data) || isValidLat(data.cafeLat)) &&
+        (!('cafeLng' in data) || isValidLng(data.cafeLng)) &&
+        (!('deliveryLat' in data) || isValidLat(data.deliveryLat)) &&
+        (!('deliveryLng' in data) || isValidLng(data.deliveryLng)) &&
+        (!('riderLat' in data) || isValidLat(data.riderLat)) &&
+        (!('riderLng' in data) || isValidLng(data.riderLng)) &&
+        (!('locationSharedToRider' in data) || data.locationSharedToRider is bool) &&
+        (!('customerConfirmedDelivery' in data) || data.customerConfirmedDelivery is bool) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -229,14 +258,26 @@ service cloud.firestore {
           isValidId(addressId) &&
           request.auth.uid == userId &&
           incoming().keys().hasAll(['label', 'subCity', 'streetDetails', 'landmark', 'phone', 'defaultAddress', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['label', 'subCity', 'streetDetails', 'landmark', 'phone', 'defaultAddress', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['label', 'subCity', 'streetDetails', 'landmark', 'phone', 'defaultAddress', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
           isValidDeliveryAddress(incoming());
         allow update: if isSignedIn() &&
           isValidId(addressId) &&
           request.auth.uid == userId &&
           incoming().createdAt == existing().createdAt &&
           isValidDeliveryAddress(incoming()) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'subCity', 'streetDetails', 'landmark', 'phone', 'defaultAddress', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'subCity', 'streetDetails', 'landmark', 'phone', 'defaultAddress', 'latitude', 'longitude', 'updatedAt']);
+      }
+
+      match /wishlist/{productId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get, delete: if isSignedIn() && isValidId(productId) && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          isValidId(productId) &&
+          request.auth.uid == userId &&
+          incoming().productId == productId &&
+          incoming().keys().hasAll(['productId', 'productName', 'categoryName', 'priceEtb', 'imageKey', 'createdAt']) &&
+          incoming().keys().hasOnly(['productId', 'productName', 'categoryName', 'priceEtb', 'imageKey', 'createdAt']) &&
+          isValidWishlistItem(incoming());
       }
 
       match /notifications/{notificationId} {
@@ -247,7 +288,15 @@ service cloud.firestore {
           incoming().keys().hasAll(['title', 'message', 'orderId', 'orderStatus', 'read', 'createdAt']) &&
           incoming().keys().hasOnly(['title', 'message', 'orderId', 'orderStatus', 'targetPortal', 'read', 'createdAt']) &&
           isValidNotification(incoming()) &&
-          (request.auth.uid == userId || isAdmin() || isRider());
+          (
+            request.auth.uid == userId ||
+            isAdmin() ||
+            isRider() ||
+            (incoming().orderId.size() >= 1 &&
+             exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+             get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerId == request.auth.uid &&
+             get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.riderId == userId)
+          );
         allow update: if isSignedIn() &&
           isValidId(notificationId) &&
           request.auth.uid == userId &&
@@ -327,7 +376,7 @@ service cloud.firestore {
           isAdmin() ||
           (request.auth.uid == riderId &&
            existing().approved == true &&
-           incoming().diff(existing()).affectedKeys().hasOnly(['dutyStatus', 'activeDeliveriesCount', 'totalCompletedDeliveries', 'updatedAt']))
+           incoming().diff(existing()).affectedKeys().hasOnly(['dutyStatus', 'activeDeliveriesCount', 'totalCompletedDeliveries', 'currentLat', 'currentLng', 'updatedAt']))
         );
       allow delete: if isAdmin() && isValidId(riderId);
     }
@@ -408,8 +457,9 @@ service cloud.firestore {
         incoming().riderName == '' &&
         incoming().riderVehicle == '' &&
         incoming().reviewed == false &&
+        (!('customerConfirmedDelivery' in incoming()) || incoming().customerConfirmedDelivery == false) &&
         incoming().keys().hasAll(['orderNumber', 'customerId', 'customerName', 'customerPhone', 'deliveryAddressLabel', 'deliverySubCity', 'deliveryStreetDetails', 'deliveryLandmark', 'items', 'subtotalEtb', 'deliveryFeeEtb', 'discountEtb', 'promoCode', 'totalEtb', 'paymentMethod', 'paymentReference', 'paymentStatus', 'status', 'riderId', 'riderName', 'riderVehicle', 'eligibleRiderUids', 'notes', 'reviewed', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['orderNumber', 'customerId', 'customerName', 'customerPhone', 'deliveryAddressLabel', 'deliverySubCity', 'deliveryStreetDetails', 'deliveryLandmark', 'items', 'subtotalEtb', 'deliveryFeeEtb', 'discountEtb', 'promoCode', 'totalEtb', 'paymentMethod', 'paymentReference', 'paymentStatus', 'status', 'riderId', 'riderName', 'riderVehicle', 'eligibleRiderUids', 'notes', 'reviewed', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['orderNumber', 'customerId', 'customerName', 'customerPhone', 'deliveryAddressLabel', 'deliverySubCity', 'deliveryStreetDetails', 'deliveryLandmark', 'items', 'subtotalEtb', 'deliveryFeeEtb', 'discountEtb', 'promoCode', 'totalEtb', 'paymentMethod', 'paymentReference', 'paymentStatus', 'status', 'riderId', 'riderName', 'riderVehicle', 'eligibleRiderUids', 'notes', 'reviewed', 'cafeLat', 'cafeLng', 'deliveryLat', 'deliveryLng', 'riderLat', 'riderLng', 'locationSharedToRider', 'customerConfirmedDelivery', 'createdAt', 'updatedAt']) &&
         isValidOrder(incoming());
       allow update: if isSignedIn() &&
         isValidId(orderId) &&
@@ -425,19 +475,34 @@ service cloud.firestore {
                existing().status == 'PENDING' &&
                incoming().status == 'CANCELLED' &&
                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+              (existing().customerId == request.auth.uid &&
+               existing().status == 'OUT_FOR_DELIVERY' &&
+               incoming().status == 'DELIVERED' &&
+               incoming().customerConfirmedDelivery == true &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'customerConfirmedDelivery', 'updatedAt'])) ||
               (isRider() &&
                existing().status == 'READY_FOR_PICKUP' &&
                (existing().riderId == '' || existing().riderId == request.auth.uid) &&
                incoming().riderId == request.auth.uid &&
                incoming().status == 'OUT_FOR_DELIVERY' &&
-               incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'riderName', 'riderVehicle', 'status', 'updatedAt'])) ||
+               incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'riderName', 'riderVehicle', 'status', 'riderLat', 'riderLng', 'updatedAt'])) ||
+              (isRider() &&
+               existing().riderId == request.auth.uid &&
+               existing().status == 'OUT_FOR_DELIVERY' &&
+               incoming().status == 'OUT_FOR_DELIVERY' &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['riderLat', 'riderLng', 'updatedAt'])) ||
               (isRider() &&
                existing().riderId == request.auth.uid &&
                existing().status == 'OUT_FOR_DELIVERY' &&
                incoming().status == 'DELIVERED' &&
-               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'riderLat', 'riderLng', 'updatedAt']))
             )
           ) ||
+          (existing().customerId == request.auth.uid &&
+           existing().status == 'DELIVERED' &&
+           incoming().status == 'DELIVERED' &&
+           incoming().customerConfirmedDelivery == true &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['customerConfirmedDelivery', 'updatedAt'])) ||
           (existing().customerId == request.auth.uid &&
            existing().status == 'DELIVERED' &&
            existing().reviewed == false &&

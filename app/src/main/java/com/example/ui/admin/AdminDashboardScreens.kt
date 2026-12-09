@@ -1,5 +1,6 @@
 package com.example.ui.admin
 
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,10 +36,16 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.RestaurantMenu
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +53,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,15 +84,22 @@ import com.example.data.model.DeliveryPersonnel
 import com.example.data.model.MenuProduct
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
+import com.example.data.model.PaymentMethod
 import com.example.data.model.PaymentRecord
 import com.example.data.model.PaymentStatus
+import com.example.data.model.Promotion
+import com.example.data.model.UserProfile
 import com.example.data.model.VehicleType
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.InteractiveDeliveryMapCard
 import com.example.ui.components.OrderStatusBadge
 import com.example.ui.components.PaymentBadge
 import com.example.ui.components.ProductFoodImage
 import com.example.ui.components.encodeFoodPhotoFromUri
+import com.example.ui.components.fetchCurrentDeviceLocation
 import com.example.ui.components.formatEtb
+import com.example.ui.components.guessSubCityCoords
+import com.example.ui.components.hasLocationPermission
 import com.example.ui.state.UiState
 import com.example.ui.theme.AdminIndigo
 import com.example.ui.theme.CrimsonError
@@ -97,12 +113,18 @@ import kotlinx.coroutines.launch
 fun AdminOrdersScreen(
     ordersState: UiState<List<Order>>,
     ridersState: UiState<List<DeliveryPersonnel>>,
+    productsCount: Int,
+    customersCount: Int,
     briefState: AdminBriefUiState,
+    isSubmitting: Boolean = false,
     onGenerateBrief: (List<Order>) -> Unit,
-    onAdvanceOrder: (Order, OrderStatus, DeliveryPersonnel?) -> Unit
+    onAdvanceOrder: (Order, OrderStatus, DeliveryPersonnel?) -> Unit,
+    onSendLocationToRider: (Order, Double, Double, () -> Unit) -> Unit = { _, _, _, done -> done() }
 ) {
     var filterStatus by remember { mutableStateOf<OrderStatus?>(null) }
     var assignDialogOrder by remember { mutableStateOf<Order?>(null) }
+    var mapPinOrder by remember { mutableStateOf<Order?>(null) }
+    var showSalesReport by remember { mutableStateOf(false) }
 
     val orders = (ordersState as? UiState.Success)?.data.orEmpty()
     val riders = (ridersState as? UiState.Success)?.data.orEmpty().filter { it.approved }
@@ -111,10 +133,21 @@ fun AdminOrdersScreen(
         if (filterStatus == null) orders else orders.filter { it.parsedStatus() == filterStatus }
     }
 
-    val totalRevenue = orders.filter { it.parsedStatus() != OrderStatus.CANCELLED }.sumOf { it.totalEtb }
+    val validOrders = remember(orders) { orders.filter { it.parsedStatus() != OrderStatus.CANCELLED } }
+    val totalRevenue = validOrders.sumOf { it.totalEtb }
     val pendingCount = orders.count { it.parsedStatus() == OrderStatus.PENDING }
     val kitchenCount = orders.count {
         it.parsedStatus() in listOf(OrderStatus.CONFIRMED, OrderStatus.PREPARING)
+    }
+    val completedCount = orders.count { it.parsedStatus() == OrderStatus.DELIVERED }
+    val bestSellers = remember(validOrders) {
+        validOrders.flatMap { it.items }
+            .groupBy { it.productName }
+            .map { (name, items) ->
+                Triple(name, items.sumOf { it.quantity }, items.sumOf { it.lineTotalEtb })
+            }
+            .sortedByDescending { it.second }
+            .take(5)
     }
 
     when (ordersState) {
@@ -131,13 +164,79 @@ fun AdminOrdersScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AdminKpiCard("Pending", "$pendingCount", SaffronGold, Modifier.weight(1f))
+                            AdminKpiCard("Kitchen", "$kitchenCount", TerracottaPrimary, Modifier.weight(1f))
+                            AdminKpiCard("Completed", "$completedCount", SageSuccess, Modifier.weight(1f))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AdminKpiCard("Orders", "${orders.size}", AdminIndigo, Modifier.weight(1f))
+                            AdminKpiCard("Menu / Users", "$productsCount / $customersCount", RiderTeal, Modifier.weight(1.1f))
+                            AdminKpiCard("Sales", formatEtb(totalRevenue), SageSuccess, Modifier.weight(1.3f))
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showSalesReport = !showSalesReport }
                     ) {
-                        AdminKpiCard("Pending", "$pendingCount", SaffronGold, Modifier.weight(1f))
-                        AdminKpiCard("Kitchen", "$kitchenCount", TerracottaPrimary, Modifier.weight(1f))
-                        AdminKpiCard("Sales", formatEtb(totalRevenue), SageSuccess, Modifier.weight(1.3f))
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = SageSuccess, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Sales & Best-Sellers Report", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                }
+                                Icon(
+                                    imageVector = if (showSalesReport) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (showSalesReport) "Collapse report" else "Expand report"
+                                )
+                            }
+                            if (showSalesReport) {
+                                Text("Payment Channels", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                PaymentMethod.entries.forEach { method ->
+                                    val methodOrders = validOrders.filter { it.parsedPaymentMethod() == method }
+                                    val sum = methodOrders.sumOf { it.totalEtb }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("${method.displayName} (${methodOrders.size})", style = MaterialTheme.typography.bodyMedium)
+                                        Text(formatEtb(sum), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                if (bestSellers.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    Text("Best-Selling Products", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    bestSellers.forEachIndexed { idx, (prodName, qty, rev) ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("${idx + 1}. $prodName (${qty}x)", style = MaterialTheme.typography.bodyMedium)
+                                            Text(formatEtb(rev), style = MaterialTheme.typography.bodyMedium, color = SageSuccess, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -241,6 +340,7 @@ fun AdminOrdersScreen(
                                     onAdvanceOrder(order, next, null)
                                 }
                             },
+                            onOpenMapPin = { mapPinOrder = order },
                             onCancel = { onAdvanceOrder(order, OrderStatus.CANCELLED, null) }
                         )
                     }
@@ -284,6 +384,124 @@ fun AdminOrdersScreen(
             }
         )
     }
+
+    mapPinOrder?.let { targetOrder ->
+        AdminMapPinDialog(
+            order = targetOrder,
+            isSubmitting = isSubmitting,
+            onDismiss = { mapPinOrder = null },
+            onSendToRider = { lat, lng ->
+                onSendLocationToRider(targetOrder, lat, lng) {
+                    mapPinOrder = null
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AdminMapPinDialog(
+    order: Order,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSendToRider: (Double, Double) -> Unit
+) {
+    val context = LocalContext.current
+    val initialCoords = remember(order) {
+        if (order.deliveryLat != 0.0 && order.deliveryLng != 0.0) {
+            order.deliveryLat to order.deliveryLng
+        } else {
+            guessSubCityCoords(order.deliverySubCity)
+        }
+    }
+    var pinLat by remember(order) { mutableStateOf(initialCoords.first) }
+    var pinLng by remember(order) { mutableStateOf(initialCoords.second) }
+    var gpsStatus by remember { mutableStateOf<String?>(null) }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            fetchCurrentDeviceLocation(
+                context = context,
+                onSuccess = { lat, lng ->
+                    pinLat = lat
+                    pinLng = lng
+                    gpsStatus = "Updated pin from GPS"
+                },
+                onError = { err -> gpsStatus = err }
+            )
+        } else {
+            gpsStatus = "Location permission denied. Tap map to place pin."
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delivery Pin • ${order.orderNumber}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "${order.deliverySubCity}, ${order.deliveryStreetDetails}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                InteractiveDeliveryMapCard(
+                    deliveryLat = pinLat,
+                    deliveryLng = pinLng,
+                    riderLat = order.riderLat,
+                    riderLng = order.riderLng,
+                    cafeLat = order.cafeLat,
+                    cafeLng = order.cafeLng,
+                    destinationLabel = "${order.customerName} (${order.deliveryStreetDetails})",
+                    locationVerifiedForRider = order.locationSharedToRider,
+                    editable = true,
+                    onLocationPicked = { lat, lng ->
+                        pinLat = lat
+                        pinLng = lng
+                        gpsStatus = "Custom pin set on map"
+                    },
+                    onRequestGps = {
+                        if (hasLocationPermission(context)) {
+                            fetchCurrentDeviceLocation(
+                                context = context,
+                                onSuccess = { lat, lng ->
+                                    pinLat = lat
+                                    pinLng = lng
+                                    gpsStatus = "Updated pin from GPS"
+                                },
+                                onError = { err -> gpsStatus = err }
+                            )
+                        } else {
+                            locationLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    }
+                )
+                gpsStatus?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.labelSmall, color = AdminIndigo)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSendToRider(pinLat, pinLng) },
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = RiderTeal, contentColor = Color.White)
+            ) {
+                Text("Send Pin to Rider")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 @Composable
@@ -305,6 +523,7 @@ private fun AdminKpiCard(title: String, value: String, accent: Color, modifier: 
 private fun AdminOrderCard(
     order: Order,
     onAdvance: (OrderStatus) -> Unit,
+    onOpenMapPin: () -> Unit,
     onCancel: () -> Unit
 ) {
     val status = order.parsedStatus()
@@ -355,6 +574,38 @@ private fun AdminOrderCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = RiderTeal
                 )
+            }
+
+            if (order.customerConfirmedDelivery) {
+                Surface(
+                    color = SageSuccess.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "Customer Confirmed Received ✓",
+                        color = SageSuccess,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            if (status != OrderStatus.CANCELLED && status != OrderStatus.DELIVERED) {
+                OutlinedButton(
+                    onClick = onOpenMapPin,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .testTag("admin_map_pin_${order.id}")
+                ) {
+                    Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (order.locationSharedToRider) "Map Pin Sent to Rider ✓ (Edit)" else "View Map & Send Location to Rider"
+                    )
+                }
             }
 
             Row(
@@ -501,12 +752,19 @@ fun AdminPaymentsScreen(
 fun AdminMenuAndRidersScreen(
     categoriesState: UiState<List<CafeCategory>>,
     productsState: UiState<List<MenuProduct>>,
+    promotionsState: UiState<List<Promotion>>,
     ridersState: UiState<List<DeliveryPersonnel>>,
+    customersState: UiState<List<UserProfile>>,
     isSubmitting: Boolean,
     isSelfRider: Boolean,
     onSeedMenu: () -> Unit,
+    onCreateCategory: (String, String, () -> Unit) -> Unit,
     onSaveProduct: (String?, String, String, String, String, Double, Long, String, String, Boolean, Boolean, () -> Unit) -> Unit,
     onToggleProduct: (MenuProduct) -> Unit,
+    onDeleteProduct: (MenuProduct, () -> Unit) -> Unit,
+    onSavePromotion: (String, String, String, Long, Double, () -> Unit) -> Unit,
+    onTogglePromotion: (Promotion) -> Unit,
+    onDeletePromotion: (Promotion) -> Unit,
     onRegisterRider: (String, String, String, VehicleType, String, () -> Unit) -> Unit,
     onToggleRiderApproved: (DeliveryPersonnel) -> Unit,
     onActivateSelfRider: () -> Unit
@@ -514,10 +772,15 @@ fun AdminMenuAndRidersScreen(
     var showAddProduct by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<MenuProduct?>(null) }
     var showAddRider by remember { mutableStateOf(false) }
+    var prefillRiderCustomer by remember { mutableStateOf<UserProfile?>(null) }
+    var showAddCategory by remember { mutableStateOf(false) }
+    var showAddPromo by remember { mutableStateOf(false) }
 
     val categories = (categoriesState as? UiState.Success)?.data.orEmpty()
     val products = (productsState as? UiState.Success)?.data.orEmpty()
+    val promotions = (promotionsState as? UiState.Success)?.data.orEmpty()
     val riders = (ridersState as? UiState.Success)?.data.orEmpty()
+    val customers = (customersState as? UiState.Success)?.data.orEmpty()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -535,7 +798,10 @@ fun AdminMenuAndRidersScreen(
                     Text("Delivery Riders", style = MaterialTheme.typography.headlineMedium)
                     Text("Connected drivers & courier fleet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(onClick = { showAddRider = true }) {
+                Button(
+                    onClick = { showAddRider = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White)
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Add Rider")
@@ -561,7 +827,7 @@ fun AdminMenuAndRidersScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.DeliveryDining,
                     title = "No riders registered yet",
-                    subtitle = "Register a Rider by their Google Account UID (copied from their Profile) or register yourself to test delivery."
+                    subtitle = "Register a Rider by their Account ID (copied from Customer's Account screen) or tap Make Rider in Customer Directory below."
                 )
             }
         } else {
@@ -595,7 +861,7 @@ fun AdminMenuAndRidersScreen(
             }
         }
 
-        // Menu Management Section
+        // Promotions & Discount Codes Section
         item {
             Spacer(Modifier.height(6.dp))
             Row(
@@ -604,17 +870,85 @@ fun AdminMenuAndRidersScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Menu Catalog", style = MaterialTheme.typography.headlineMedium)
-                    Text("Live items visible to Customers", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Promotions & Coupons", style = MaterialTheme.typography.headlineMedium)
+                    Text("Marketing offers & discount codes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button(
-                    onClick = { showAddProduct = true },
-                    enabled = categories.isNotEmpty(),
-                    modifier = Modifier.testTag("admin_add_menu_item_button")
+                    onClick = { showAddPromo = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White),
+                    modifier = Modifier.testTag("admin_add_promo_button")
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.LocalOffer, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Item")
+                    Text("Add Promo")
+                }
+            }
+        }
+
+        if (promotions.isEmpty()) {
+            item {
+                Text(
+                    text = "No promo codes yet. Add a coupon like WUDU10 to boost customer orders.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(promotions, key = { "promo_${it.id}" }) { promo ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${promo.code} • ${promo.discountPercent}% OFF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SaffronGold)
+                            Text(promo.title, style = MaterialTheme.typography.bodyMedium)
+                            Text("Min order: ${formatEtb(promo.minOrderEtb)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = promo.active, onCheckedChange = { onTogglePromotion(promo) })
+                        IconButton(onClick = { onDeletePromotion(promo) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete promo ${promo.code}", tint = CrimsonError)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Menu Management Section
+        item {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Menu Catalog", style = MaterialTheme.typography.headlineMedium)
+                    Text("${categories.size} categories • ${products.size} items", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showAddCategory = true },
+                        modifier = Modifier.testTag("admin_add_category_button")
+                    ) {
+                        Text("+ Cat")
+                    }
+                    Button(
+                        onClick = { showAddProduct = true },
+                        enabled = categories.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White),
+                        modifier = Modifier.testTag("admin_add_menu_item_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Item")
+                    }
                 }
             }
         }
@@ -684,6 +1018,74 @@ fun AdminMenuAndRidersScreen(
                 }
             }
         }
+
+        // Customers Directory Section
+        if (customers.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Group, contentDescription = null, tint = AdminIndigo)
+                    Text("Customer Directory (${customers.size})", style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+            items(customers, key = { "cust_${it.userId}" }) { customer ->
+                val alreadyRider = riders.any { it.riderId == customer.userId }
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(customer.displayName.ifBlank { "Wudu Guest" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = listOf(customer.phone, customer.email).filter { it.isNotBlank() }.joinToString(" • "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "ID: ${customer.userId}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (alreadyRider) {
+                            Surface(
+                                color = RiderTeal.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = "Rider",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = RiderTeal,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    prefillRiderCustomer = customer
+                                    showAddRider = true
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .testTag("make_rider_btn_${customer.userId}")
+                            ) {
+                                Text("Add Rider", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if ((showAddProduct || editingProduct != null) && categories.isNotEmpty()) {
@@ -713,18 +1115,53 @@ fun AdminMenuAndRidersScreen(
                     showAddProduct = false
                     editingProduct = null
                 }
-            }
+            },
+            onDelete = if (targetProduct != null) {
+                {
+                    onDeleteProduct(targetProduct) {
+                        showAddProduct = false
+                        editingProduct = null
+                    }
+                }
+            } else null
         )
     }
 
     if (showAddRider) {
         AddRiderDialog(
+            initialUid = prefillRiderCustomer?.userId ?: "",
+            initialName = prefillRiderCustomer?.displayName ?: "",
+            initialPhone = prefillRiderCustomer?.phone ?: "",
             isSubmitting = isSubmitting,
-            onDismiss = { showAddRider = false },
+            onDismiss = {
+                showAddRider = false
+                prefillRiderCustomer = null
+            },
             onSave = { uid, name, phone, vehicle, plate ->
                 onRegisterRider(uid, name, phone, vehicle, plate) {
                     showAddRider = false
+                    prefillRiderCustomer = null
                 }
+            }
+        )
+    }
+
+    if (showAddCategory) {
+        AddCategoryDialog(
+            isSubmitting = isSubmitting,
+            onDismiss = { showAddCategory = false },
+            onSave = { catName, catDesc ->
+                onCreateCategory(catName, catDesc) { showAddCategory = false }
+            }
+        )
+    }
+
+    if (showAddPromo) {
+        AddPromotionDialog(
+            isSubmitting = isSubmitting,
+            onDismiss = { showAddPromo = false },
+            onSave = { code, title, desc, pct, minOrder ->
+                onSavePromotion(code, title, desc, pct, minOrder) { showAddPromo = false }
             }
         )
     }
@@ -737,7 +1174,8 @@ private fun ProductEditorSheet(
     categories: List<CafeCategory>,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
-    onSave: (CafeCategory, String, String, Double, Long, String, String, Boolean, Boolean) -> Unit
+    onSave: (CafeCategory, String, String, Double, Long, String, String, Boolean, Boolean) -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -864,7 +1302,7 @@ private fun ProductEditorSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("upload_food_photo_button")
                 ) {
                     Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -881,7 +1319,7 @@ private fun ProductEditorSheet(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("remove_food_photo_button")
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove uploaded photo", modifier = Modifier.size(18.dp))
@@ -984,8 +1422,8 @@ private fun ProductEditorSheet(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .weight(0.4f)
-                        .height(50.dp)
+                        .weight(0.35f)
+                        .heightIn(min = 50.dp)
                 ) {
                     Text("Cancel")
                 }
@@ -994,10 +1432,11 @@ private fun ProductEditorSheet(
                         onSave(selectedCat, name, desc, price, prep, imageKey, imageBase64, featured, active)
                     },
                     enabled = !isSubmitting && !isEncodingPhoto && name.isNotBlank() && price > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .weight(0.6f)
-                        .height(50.dp)
+                        .weight(0.65f)
+                        .heightIn(min = 50.dp)
                         .testTag("save_menu_item_button")
                 ) {
                     if (isSubmitting) {
@@ -1007,33 +1446,140 @@ private fun ProductEditorSheet(
                     Text(if (existingProduct == null) "Publish Item" else "Save Changes")
                 }
             }
+            if (onDelete != null) {
+                var confirmDelete by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { confirmDelete = true },
+                    enabled = !isSubmitting,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("delete_menu_item_button")
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Delete Menu Item")
+                }
+                if (confirmDelete) {
+                    AlertDialog(
+                        onDismissRequest = { confirmDelete = false },
+                        title = { Text("Delete ${existingProduct?.name ?: "Item"}?") },
+                        text = { Text("This item will be permanently removed from the Wudu Cafe menu.") },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    confirmDelete = false
+                                    onDelete()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonError, contentColor = Color.White)
+                            ) { Text("Delete") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                        }
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
         }
     }
 }
 
 @Composable
+private fun AddCategoryDialog(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New Menu Category") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Category Name *") }, singleLine = true)
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") })
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, desc) },
+                enabled = !isSubmitting && name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White)
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun AddPromotionDialog(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Long, Double) -> Unit
+) {
+    var code by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
+    var pctText by remember { mutableStateOf("10") }
+    var minText by remember { mutableStateOf("300") }
+
+    val pct = pctText.toLongOrNull() ?: 0L
+    val minOrder = minText.toDoubleOrNull() ?: 0.0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create Promo Code") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = code, onValueChange = { code = it.uppercase() }, label = { Text("Promo Code * (e.g. WUDU15)") }, singleLine = true)
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Offer Title *") }, singleLine = true)
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Short description") })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = pctText, onValueChange = { pctText = it }, label = { Text("Discount %") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = minText, onValueChange = { minText = it }, label = { Text("Min ETB") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(code, title, desc, pct, minOrder) },
+                enabled = !isSubmitting && code.isNotBlank() && title.isNotBlank() && pct in 1..90,
+                colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White)
+            ) { Text("Publish Promo") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
 private fun AddRiderDialog(
+    initialUid: String = "",
+    initialName: String = "",
+    initialPhone: String = "",
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String, String, VehicleType, String) -> Unit
 ) {
-    var uid by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
+    var uid by remember(initialUid) { mutableStateOf(initialUid) }
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
     var vehicle by remember { mutableStateOf(VehicleType.MOTORCYCLE) }
     var plate by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect New Rider") },
+        title = { Text("Add Customer as Rider") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = uid,
                     onValueChange = { uid = it },
-                    label = { Text("Rider Account UID *") },
-                    placeholder = { Text("Paste UID from Rider's Workspace sheet") },
+                    label = { Text("Customer Account ID *") },
+                    placeholder = { Text("Paste Account ID from Customer's Account screen") },
                     singleLine = true
                 )
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rider Name *") }, singleLine = true)
@@ -1053,7 +1599,8 @@ private fun AddRiderDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(uid, name, phone, vehicle, plate) },
-                enabled = !isSubmitting && uid.isNotBlank() && name.isNotBlank() && phone.isNotBlank()
+                enabled = !isSubmitting && uid.isNotBlank() && name.isNotBlank() && phone.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = AdminIndigo, contentColor = Color.White)
             ) {
                 Text("Connect Rider")
             }

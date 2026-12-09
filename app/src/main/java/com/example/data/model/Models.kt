@@ -129,6 +129,8 @@ data class DeliveryAddress(
     val landmark: String = "",
     val phone: String = "",
     val defaultAddress: Boolean = false,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -146,6 +148,8 @@ data class DeliveryPersonnel(
     val activeDeliveriesCount: Long = 0L,
     val totalCompletedDeliveries: Long = 0L,
     val approved: Boolean = true,
+    val currentLat: Double = 0.0,
+    val currentLng: Double = 0.0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -247,12 +251,29 @@ data class Order(
     val eligibleRiderUids: List<String> = emptyList(),
     val notes: String = "",
     val reviewed: Boolean = false,
+    val cafeLat: Double = 9.005401,
+    val cafeLng: Double = 38.763611,
+    val deliveryLat: Double = 0.0,
+    val deliveryLng: Double = 0.0,
+    val riderLat: Double = 0.0,
+    val riderLng: Double = 0.0,
+    val locationSharedToRider: Boolean = false,
+    val customerConfirmedDelivery: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun parsedStatus(): OrderStatus = OrderStatus.fromRaw(status)
     fun parsedPaymentMethod(): PaymentMethod = PaymentMethod.fromRaw(paymentMethod)
     fun parsedPaymentStatus(): PaymentStatus = PaymentStatus.fromRaw(paymentStatus)
+    fun estimatedDeliveryLabel(): String = when (parsedStatus()) {
+        OrderStatus.PENDING -> "Est. 30–40 min"
+        OrderStatus.CONFIRMED -> "Est. 25–35 min"
+        OrderStatus.PREPARING -> "Est. 18–25 min"
+        OrderStatus.READY_FOR_PICKUP -> "Est. 12–18 min"
+        OrderStatus.OUT_FOR_DELIVERY -> "Arriving in 8–15 min"
+        OrderStatus.DELIVERED -> "Delivered"
+        OrderStatus.CANCELLED -> "Cancelled"
+    }
 }
 
 @Keep
@@ -314,3 +335,15 @@ data class CartItem(
 ) {
     val lineTotalEtb: Double get() = product.priceEtb * quantity
 }
+
+@Keep
+@IgnoreExtraProperties
+data class WishlistItem(
+    @DocumentId val id: String = "",
+    val productId: String = "",
+    val productName: String = "",
+    val categoryName: String = "",
+    val priceEtb: Double = 0.0,
+    val imageKey: String = "coffee",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)

@@ -421,4 +421,170 @@ test("Admin can upload and update food photos on products while oversized or non
   );
 });
 
+test("Customer wishlist is isolated per user and supports save/delete", async () => {
+  const now = new Date(Date.now() - 2000);
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+
+  const item = {
+    productId: "prod_jebena_buna",
+    productName: "Yirgacheffe Jebena Buna",
+    categoryName: "Jebena & Coffee",
+    priceEtb: 95.0,
+    imageKey: "hero",
+    createdAt: now,
+  };
+
+  await assertSucceeds(
+    custDb.collection("users").doc(CUSTOMER_UID).collection("wishlist").doc("prod_jebena_buna").set(item)
+  );
+  await assertSucceeds(custDb.collection("users").doc(CUSTOMER_UID).collection("wishlist").get());
+  await assertFails(otherDb.collection("users").doc(CUSTOMER_UID).collection("wishlist").get());
+  await assertFails(
+    otherDb.collection("users").doc(CUSTOMER_UID).collection("wishlist").doc("prod_jebena_buna").set(item)
+  );
+  await assertSucceeds(
+    custDb.collection("users").doc(CUSTOMER_UID).collection("wishlist").doc("prod_jebena_buna").delete()
+  );
+});
+
+test("Location sharing, Rider live GPS updates, and Customer delivery confirmation work under zero-trust rules", async () => {
+  const now = new Date(Date.now() - 5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("delivery_personnel").doc(RIDER_UID).set({
+      riderId: RIDER_UID,
+      name: "Dawit Rider",
+      phone: "0912345678",
+      vehicleType: "MOTORCYCLE",
+      plateNumber: "AA-3-4512",
+      dutyStatus: "AVAILABLE",
+      activeDeliveriesCount: 0,
+      totalCompletedDeliveries: 5,
+      approved: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+
+  const orderId = "order_gps_3001";
+  await assertSucceeds(
+    custDb.collection("orders").doc(orderId).set({
+      orderNumber: "WUDU-3001",
+      customerId: CUSTOMER_UID,
+      customerName: "Abebe Kebede",
+      customerPhone: "0911223344",
+      deliveryAddressLabel: "Home",
+      deliverySubCity: "Bole",
+      deliveryStreetDetails: "Cameroon St",
+      deliveryLandmark: "Edna Mall",
+      items: [{ productId: "p1", productName: "Buna", unitPriceEtb: 95.0, quantity: 1, lineTotalEtb: 95.0, notes: "" }],
+      subtotalEtb: 95.0,
+      deliveryFeeEtb: 45.0,
+      discountEtb: 0.0,
+      promoCode: "",
+      totalEtb: 140.0,
+      paymentMethod: "TELEBIRR",
+      paymentReference: "TB-3001",
+      paymentStatus: "PENDING_VERIFICATION",
+      status: "PENDING",
+      riderId: "",
+      riderName: "",
+      riderVehicle: "",
+      eligibleRiderUids: [],
+      notes: "",
+      reviewed: false,
+      cafeLat: 9.005401,
+      cafeLng: 38.763611,
+      deliveryLat: 8.997,
+      deliveryLng: 38.786,
+      riderLat: 0.0,
+      riderLng: 0.0,
+      locationSharedToRider: false,
+      customerConfirmedDelivery: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Admin shares verified delivery pin to Rider and marks READY_FOR_PICKUP
+  await assertSucceeds(
+    adminDb.collection("orders").doc(orderId).update({
+      paymentStatus: "VERIFIED",
+      status: "READY_FOR_PICKUP",
+      eligibleRiderUids: [RIDER_UID],
+      deliveryLat: 8.9975,
+      deliveryLng: 38.7865,
+      locationSharedToRider: true,
+      updatedAt: new Date(Date.now() - 3000),
+    })
+  );
+
+  // Rider picks up with GPS and updates live location
+  await assertSucceeds(
+    riderDb.collection("orders").doc(orderId).update({
+      riderId: RIDER_UID,
+      riderName: "Dawit Rider",
+      riderVehicle: "Motorcycle",
+      status: "OUT_FOR_DELIVERY",
+      riderLat: 9.004,
+      riderLng: 38.77,
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+  await assertSucceeds(
+    riderDb.collection("orders").doc(orderId).update({
+      riderLat: 9.001,
+      riderLng: 38.778,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+  await assertSucceeds(
+    riderDb.collection("delivery_personnel").doc(RIDER_UID).update({
+      currentLat: 9.001,
+      currentLng: 38.778,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  // Another customer cannot confirm Abebe's delivery
+  await assertFails(
+    otherDb.collection("orders").doc(orderId).update({
+      status: "DELIVERED",
+      customerConfirmedDelivery: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Customer confirms delivery ("Dersognal") and notifies assigned Rider + Admin
+  await assertSucceeds(
+    custDb.collection("orders").doc(orderId).update({
+      status: "DELIVERED",
+      customerConfirmedDelivery: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    custDb.collection("users").doc(RIDER_UID).collection("notifications").doc("n_cust_confirm").set({
+      title: "Delivery Confirmed (WUDU-3001)",
+      message: "Customer confirmed receiving the order.",
+      orderId,
+      orderStatus: "DELIVERED",
+      targetPortal: "RIDER",
+      read: false,
+      createdAt: new Date(Date.now() - 900),
+    })
+  );
+});
+
+
+
 

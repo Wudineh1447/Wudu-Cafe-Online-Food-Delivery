@@ -19,6 +19,7 @@ import com.example.data.model.Review
 import com.example.data.model.RiderDutyStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.VehicleType
+import com.example.data.model.WishlistItem
 import com.example.data.remote.WuduCafeRepository
 import com.example.data.remote.unwrapFirestoreError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -114,6 +115,11 @@ class WuduCafeViewModel(
         .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load addresses")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
+    val wishlist: StateFlow<UiState<List<WishlistItem>>> = repository.observeWishlist(currentUserId)
+        .map<List<WishlistItem>, UiState<List<WishlistItem>>> { UiState.Success(it) }
+        .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load wishlist")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
     val customerOrders: StateFlow<UiState<List<Order>>> = repository.observeCustomerOrders(currentUserId)
         .map<List<Order>, UiState<List<Order>>> { UiState.Success(it) }
         .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load orders")) }
@@ -165,6 +171,15 @@ class WuduCafeViewModel(
                 .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to observe admin notifications")) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val adminCustomers: StateFlow<UiState<List<UserProfile>>> = isAdmin
+        .flatMapLatest { admin ->
+            if (!admin || !isBootstrappedAdmin) flowOf(UiState.Success(emptyList()))
+            else repository.observeCustomersForAdmin()
+                .map<List<UserProfile>, UiState<List<UserProfile>>> { UiState.Success(it) }
+                .catch { emit(UiState.Success(emptyList())) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Success(emptyList()))
 
     // Connected Rider streams (only attached when riderProfile?.approved == true)
     val availablePickups: StateFlow<UiState<List<Order>>> = riderProfile
@@ -225,21 +240,57 @@ class WuduCafeViewModel(
         }
     }
 
+    fun syncPendingRegistration(pendingName: String, pendingPhone: String) {
+        if (pendingName.isBlank() && pendingPhone.isBlank()) return
+        viewModelScope.launch {
+            repository.ensureUserProfile(pendingName = pendingName, pendingPhone = pendingPhone)
+        }
+    }
+
     fun switchPortal(portal: AppPortal) {
         _activePortal.value = portal
     }
 
-    fun addToCart(product: MenuProduct, notes: String = "") {
+    fun addToCart(product: MenuProduct, notes: String = "", quantity: Int = 1) {
+        val addQty = quantity.coerceAtLeast(1)
         val current = _cartItems.value.toMutableList()
         val index = current.indexOfFirst { it.product.id == product.id && it.notes == notes }
         if (index >= 0) {
             val existing = current[index]
-            current[index] = existing.copy(quantity = existing.quantity + 1)
+            current[index] = existing.copy(quantity = existing.quantity + addQty)
         } else {
-            current.add(CartItem(product = product, quantity = 1, notes = notes))
+            current.add(CartItem(product = product, quantity = addQty, notes = notes))
         }
         _cartItems.value = current
-        _events.tryEmit("Added ${product.name} to bag")
+        _events.tryEmit("Added ${addQty}x ${product.name} to bag")
+    }
+
+    fun toggleWishlist(product: MenuProduct, currentlySaved: Boolean) {
+        viewModelScope.launch {
+            repository.toggleWishlist(product, currentlySaved)
+                .onSuccess { saved ->
+                    _events.tryEmit(if (saved) "Saved ${product.name} to Wishlist" else "Removed ${product.name} from Wishlist")
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Could not update wishlist") }
+        }
+    }
+
+    fun reorderToCart(order: Order) {
+        val activeProducts = (products.value as? UiState.Success)?.data.orEmpty()
+        var addedCount = 0
+        order.items.forEach { orderItem ->
+            val matched = activeProducts.firstOrNull { it.id == orderItem.productId && it.active }
+                ?: activeProducts.firstOrNull { it.name.equals(orderItem.productName, ignoreCase = true) && it.active }
+            if (matched != null) {
+                addToCart(matched, orderItem.notes, orderItem.quantity.toInt().coerceAtLeast(1))
+                addedCount++
+            }
+        }
+        if (addedCount == 0) {
+            _events.tryEmit("Items from this order are currently unavailable")
+        } else {
+            _events.tryEmit("Added $addedCount item(s) from ${order.orderNumber} to bag")
+        }
     }
 
     fun updateCartQuantity(productId: String, notes: String, delta: Int) {
@@ -289,6 +340,8 @@ class WuduCafeViewModel(
         subCity: String,
         streetDetails: String,
         landmark: String,
+        deliveryLat: Double,
+        deliveryLng: Double,
         paymentMethod: PaymentMethod,
         paymentReference: String,
         payerAccount: String,
@@ -316,6 +369,8 @@ class WuduCafeViewModel(
                 subCity = subCity,
                 streetDetails = streetDetails,
                 landmark = landmark,
+                deliveryLat = deliveryLat,
+                deliveryLng = deliveryLng,
                 cartItems = items,
                 deliveryFeeEtb = deliveryFee,
                 discountEtb = discount,
@@ -344,6 +399,14 @@ class WuduCafeViewModel(
         }
     }
 
+    fun customerConfirmDelivery(order: Order) {
+        viewModelScope.launch {
+            repository.customerConfirmDelivery(order)
+                .onSuccess { _events.tryEmit("Confirmed receipt of ${order.orderNumber}! Rider & Admin notified.") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to confirm delivery") }
+        }
+    }
+
     fun submitReview(order: Order, rating: Int, comment: String, onDone: () -> Unit) {
         viewModelScope.launch {
             _isSubmitting.value = true
@@ -364,13 +427,15 @@ class WuduCafeViewModel(
         landmark: String,
         phone: String,
         defaultAddress: Boolean,
+        latitude: Double = 0.0,
+        longitude: Double = 0.0,
         onDone: () -> Unit
     ) {
         viewModelScope.launch {
             _isSubmitting.value = true
-            repository.saveAddress(label, subCity, streetDetails, landmark, phone, defaultAddress)
+            repository.saveAddress(label, subCity, streetDetails, landmark, phone, defaultAddress, latitude, longitude)
                 .onSuccess {
-                    _events.tryEmit("Delivery address saved")
+                    _events.tryEmit("Delivery address & map pin saved")
                     onDone()
                 }
                 .onFailure { _events.tryEmit(it.message ?: "Failed to save address") }
@@ -445,6 +510,23 @@ class WuduCafeViewModel(
         }
     }
 
+    fun adminSendLocationToRider(order: Order, lat: Double, lng: Double, onDone: () -> Unit = {}) {
+        val currentRiders = (adminRiders.value as? UiState.Success)?.data
+            ?.filter { it.approved }
+            ?.map { it.riderId }
+            ?: emptyList()
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.adminSendLocationToRider(order, lat, lng, currentRiders)
+                .onSuccess {
+                    _events.tryEmit("Verified map pin sent to Rider for ${order.orderNumber}")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Could not share map location") }
+            _isSubmitting.value = false
+        }
+    }
+
     fun adminSaveProduct(
         productId: String?,
         categoryId: String,
@@ -479,6 +561,69 @@ class WuduCafeViewModel(
             repository.adminToggleProductActive(product)
                 .onSuccess { _events.tryEmit("${product.name} ${if (!product.active) "enabled" else "paused"}") }
                 .onFailure { _events.tryEmit(it.message ?: "Failed to update item") }
+        }
+    }
+
+    fun adminDeleteProduct(product: MenuProduct, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.adminDeleteProduct(product.id)
+                .onSuccess {
+                    _events.tryEmit("Removed ${product.name} from menu")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to delete item") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun adminCreateCategory(name: String, description: String, onDone: () -> Unit) {
+        val nextOrder = ((categories.value as? UiState.Success)?.data?.size ?: 0).toLong() + 1L
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.adminSaveCategory(name, description, nextOrder)
+                .onSuccess {
+                    _events.tryEmit("Category added")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to create category") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun adminSavePromotion(
+        code: String,
+        title: String,
+        description: String,
+        discountPercent: Long,
+        minOrderEtb: Double,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.adminSavePromotion(code, title, description, discountPercent, minOrderEtb)
+                .onSuccess {
+                    _events.tryEmit("Promo code ${code.uppercase()} published")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to save promo code") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun adminTogglePromotion(promo: Promotion) {
+        viewModelScope.launch {
+            repository.adminTogglePromotionActive(promo)
+                .onSuccess { _events.tryEmit("${promo.code} ${if (!promo.active) "activated" else "paused"}") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to update promotion") }
+        }
+    }
+
+    fun adminDeletePromotion(promo: Promotion) {
+        viewModelScope.launch {
+            repository.adminDeletePromotion(promo.id)
+                .onSuccess { _events.tryEmit("Deleted promo ${promo.code}") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to delete promotion") }
         }
     }
 
@@ -541,12 +686,21 @@ class WuduCafeViewModel(
         }
     }
 
-    fun riderPickUpOrder(order: Order) {
+    fun riderPickUpOrder(order: Order, riderLat: Double = 0.0, riderLng: Double = 0.0) {
         val rider = riderProfile.value ?: return
         viewModelScope.launch {
-            repository.riderPickUpOrder(order, rider)
+            repository.riderPickUpOrder(order, rider, riderLat, riderLng)
                 .onSuccess { _events.tryEmit("Picked up ${order.orderNumber} — Customer & Admin notified") }
                 .onFailure { _events.tryEmit(it.message ?: "Could not pick up order") }
+        }
+    }
+
+    fun riderUpdateLiveLocation(order: Order, lat: Double, lng: Double) {
+        val rider = riderProfile.value ?: return
+        viewModelScope.launch {
+            repository.riderUpdateLiveLocation(order, rider, lat, lng)
+                .onSuccess { _events.tryEmit("Live GPS location updated for Customer") }
+                .onFailure { _events.tryEmit(it.message ?: "Could not update GPS location") }
         }
     }
 

@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -18,14 +17,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DeliveryDining
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Payments
@@ -33,8 +38,11 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,11 +52,13 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,8 +77,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -83,7 +95,13 @@ import com.example.notifications.WuduNotificationHelper
 import com.example.ui.admin.AdminMenuAndRidersScreen
 import com.example.ui.admin.AdminOrdersScreen
 import com.example.ui.admin.AdminPaymentsScreen
+import com.example.ui.auth.AppPreferences
 import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.BiometricAvailability
+import com.example.ui.auth.checkBiometricAvailability
+import com.example.ui.auth.findActivity
+import com.example.ui.auth.launchBiometricPrompt
+import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.LiveNotificationBanner
 import com.example.ui.components.NotificationsBottomSheet
@@ -93,10 +111,12 @@ import com.example.ui.customer.CheckoutBottomSheet
 import com.example.ui.customer.CustomerAccountScreen
 import com.example.ui.customer.CustomerMenuScreen
 import com.example.ui.customer.CustomerOrdersScreen
+import com.example.ui.customer.LocalCustomerSessionHost
 import com.example.ui.rider.RiderDashboardScreen
 import com.example.ui.state.UiState
 import com.example.ui.state.WuduCafeViewModel
 import com.example.ui.theme.AdminIndigo
+import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.RiderTeal
 import com.example.ui.theme.TerracottaPrimary
 import com.example.ui.theme.WuduCafeTheme
@@ -106,7 +126,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var launchedTargetPortal by mutableStateOf<AppPortal?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,9 +135,18 @@ class MainActivity : ComponentActivity() {
         WuduNotificationHelper.ensureChannels(this)
         handleNotificationIntent(intent)
         enableEdgeToEdge()
+
+        val appPrefs = AppPreferences(this)
         setContent {
-            WuduCafeTheme {
+            var useSystemFont by remember { mutableStateOf(appPrefs.isUseSystemFont()) }
+            WuduCafeTheme(useSystemFont = useSystemFont) {
                 WuduCafeAppRoot(
+                    appPrefs = appPrefs,
+                    useSystemFont = useSystemFont,
+                    onUseSystemFontChanged = { enabled ->
+                        useSystemFont = enabled
+                        appPrefs.setUseSystemFont(enabled)
+                    },
                     launchedTargetPortal = launchedTargetPortal,
                     onConsumedTargetPortal = { launchedTargetPortal = null }
                 )
@@ -139,10 +168,38 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun WuduCafeAppRoot(
+    appPrefs: AppPreferences,
+    useSystemFont: Boolean,
+    onUseSystemFontChanged: (Boolean) -> Unit,
     launchedTargetPortal: AppPortal? = null,
     onConsumedTargetPortal: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var activeLocalAccount by remember { mutableStateOf(appPrefs.getActiveLocalAccount()) }
+    var isBrowsingGuestMenu by remember { mutableStateOf(false) }
+    var authStartInSignUp by remember { mutableStateOf(false) }
+    var justSignedOut by remember { mutableStateOf(false) }
+    var pendingRegName by remember { mutableStateOf("") }
+    var pendingRegPhone by remember { mutableStateOf("") }
+
+    var biometricEnabled by remember { mutableStateOf(appPrefs.isBiometricEnabled()) }
+    var savedBioLabel by remember {
+        mutableStateOf(
+            appPrefs.getBiometricAccountEmail()
+                .ifBlank { appPrefs.getLastAccountPhone() }
+                .ifBlank { appPrefs.getBiometricAccountName() }
+        )
+    }
+    var sessionUnlocked by remember {
+        mutableStateOf(
+            !appPrefs.isBiometricEnabled() ||
+                (Firebase.auth.currentUser == null && appPrefs.getActiveLocalAccount() == null)
+        )
+    }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -152,16 +209,279 @@ fun WuduCafeAppRoot(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    if (currentUser == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        val uid = currentUser!!.uid
-        key(uid) {
-            WuduCafeConnectedHost(
-                currentUserId = uid,
-                launchedTargetPortal = launchedTargetPortal,
-                onConsumedTargetPortal = onConsumedTargetPortal
+    val performSignOut: () -> Unit = {
+        justSignedOut = true
+        sessionUnlocked = true
+        isBrowsingGuestMenu = false
+        authStartInSignUp = false
+        activeLocalAccount = null
+        appPrefs.clearActiveLocalAccount()
+        signOutUser(credentialManager, scope)
+    }
+
+    if (currentUser != null) {
+        if (biometricEnabled && !sessionUnlocked) {
+            BiometricLockScreen(
+                accountLabel = currentUser?.email ?: savedBioLabel,
+                onUnlocked = { sessionUnlocked = true },
+                onSignOut = performSignOut
             )
+        } else {
+            val uid = currentUser!!.uid
+            key(uid) {
+                WuduCafeConnectedHost(
+                    currentUserId = uid,
+                    appPrefs = appPrefs,
+                    biometricEnabled = biometricEnabled,
+                    onBiometricEnabledChanged = { enabled ->
+                        biometricEnabled = enabled
+                        appPrefs.setBiometricEnabled(enabled)
+                        if (enabled) {
+                            val name = currentUser?.displayName ?: "Wudu Guest"
+                            val email = currentUser?.email ?: ""
+                            appPrefs.saveBiometricAccountInfo(name, email)
+                            savedBioLabel = email.ifBlank { name }
+                        }
+                        sessionUnlocked = true
+                    },
+                    useSystemFont = useSystemFont,
+                    onUseSystemFontChanged = onUseSystemFontChanged,
+                    pendingRegName = pendingRegName,
+                    pendingRegPhone = pendingRegPhone,
+                    onConsumedPendingRegistration = {
+                        pendingRegName = ""
+                        pendingRegPhone = ""
+                    },
+                    onSignOut = performSignOut,
+                    launchedTargetPortal = launchedTargetPortal,
+                    onConsumedTargetPortal = onConsumedTargetPortal
+                )
+            }
+        }
+    } else if (activeLocalAccount != null) {
+        if (biometricEnabled && !sessionUnlocked) {
+            BiometricLockScreen(
+                accountLabel = activeLocalAccount?.phoneE164 ?: savedBioLabel,
+                onUnlocked = { sessionUnlocked = true },
+                onSignOut = performSignOut
+            )
+        } else {
+            key(activeLocalAccount!!.nineDigits) {
+                LocalCustomerSessionHost(
+                    localAccount = activeLocalAccount,
+                    isGuestMode = false,
+                    appPrefs = appPrefs,
+                    biometricEnabled = biometricEnabled,
+                    onBiometricEnabledChanged = { enabled ->
+                        biometricEnabled = enabled
+                        appPrefs.setBiometricEnabled(enabled)
+                        if (enabled) {
+                            val rec = activeLocalAccount!!
+                            appPrefs.saveLastUserContact(rec.fullName, "", rec.phoneE164)
+                            savedBioLabel = rec.phoneE164
+                        }
+                        sessionUnlocked = true
+                    },
+                    useSystemFont = useSystemFont,
+                    onUseSystemFontChanged = onUseSystemFontChanged,
+                    onUpdateLocalProfile = { updated -> activeLocalAccount = updated },
+                    onConnectGoogleAccount = { onError ->
+                        val rec = activeLocalAccount
+                        if (rec != null) {
+                            pendingRegName = rec.fullName
+                            pendingRegPhone = rec.phoneE164
+                        }
+                        onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = {
+                                justSignedOut = false
+                                sessionUnlocked = true
+                                currentUser = Firebase.auth.currentUser
+                            },
+                            onAuthError = { msg -> onError(msg) },
+                            scope = scope,
+                            onAuthCancelled = { onError("Google sign-in was cancelled.") }
+                        )
+                    },
+                    onRequestLogin = performSignOut,
+                    onSignOut = performSignOut
+                )
+            }
+        }
+    } else if (isBrowsingGuestMenu) {
+        LocalCustomerSessionHost(
+            localAccount = null,
+            isGuestMode = true,
+            appPrefs = appPrefs,
+            biometricEnabled = false,
+            onBiometricEnabledChanged = {},
+            useSystemFont = useSystemFont,
+            onUseSystemFontChanged = onUseSystemFontChanged,
+            onUpdateLocalProfile = {},
+            onRequestLogin = {
+                authStartInSignUp = false
+                isBrowsingGuestMenu = false
+            },
+            onRequestCreateAccount = {
+                authStartInSignUp = true
+                isBrowsingGuestMenu = false
+            },
+            onSignOut = {
+                authStartInSignUp = false
+                isBrowsingGuestMenu = false
+            }
+        )
+    } else {
+        AuthScreen(
+            appPrefs = appPrefs,
+            justSignedOut = justSignedOut,
+            startInSignUpMode = authStartInSignUp,
+            biometricEnabled = biometricEnabled,
+            savedAccountLabel = savedBioLabel,
+            useSystemFont = useSystemFont,
+            onToggleSystemFont = onUseSystemFontChanged,
+            onSavePendingRegistration = { name, phone ->
+                pendingRegName = name
+                pendingRegPhone = phone
+            },
+            onBiometricSignInUnlocked = {
+                sessionUnlocked = true
+                justSignedOut = false
+                authStartInSignUp = false
+            },
+            onLocalAuthSuccess = { record ->
+                justSignedOut = false
+                sessionUnlocked = true
+                isBrowsingGuestMenu = false
+                authStartInSignUp = false
+                activeLocalAccount = record
+                savedBioLabel = record.phoneE164
+            },
+            onBrowseHome = {
+                authStartInSignUp = false
+                isBrowsingGuestMenu = true
+            },
+            onAuthSuccess = {
+                justSignedOut = false
+                sessionUnlocked = true
+                isBrowsingGuestMenu = false
+                authStartInSignUp = false
+                val user = Firebase.auth.currentUser
+                currentUser = user
+                if (user != null) {
+                    appPrefs.saveLastUserContact(
+                        name = user.displayName.orEmpty(),
+                        email = user.email.orEmpty(),
+                        phone = pendingRegPhone
+                    )
+                    savedBioLabel = user.email?.takeIf { it.isNotBlank() }
+                        ?: user.displayName?.takeIf { it.isNotBlank() }
+                        ?: savedBioLabel
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BiometricLockScreen(
+    accountLabel: String,
+    onUnlocked: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    val context = LocalContext.current
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val triggerPrompt: () -> Unit = {
+        val activity = context.findActivity() as? FragmentActivity
+        if (activity != null) {
+            errorMsg = null
+            launchBiometricPrompt(
+                activity = activity,
+                title = "Unlock Wudu Cafe",
+                subtitle = if (accountLabel.isNotBlank()) "Verify Fingerprint or Face for $accountLabel" else "Verify Fingerprint or Face to continue",
+                onSuccess = onUnlocked,
+                onError = { msg -> errorMsg = msg }
+            )
+        } else {
+            onUnlocked()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        triggerPrompt()
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .widthIn(max = 420.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                color = TerracottaPrimary.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.size(84.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Fingerprint,
+                        contentDescription = "Biometric verification",
+                        tint = TerracottaPrimary,
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Wudu Cafe Locked", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (accountLabel.isNotBlank()) {
+                    "Verify Fingerprint or Face Unlock to access $accountLabel"
+                } else {
+                    "Verify Fingerprint or Face Unlock to continue"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            errorMsg?.let { msg ->
+                Spacer(Modifier.height(12.dp))
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = CrimsonError, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = triggerPrompt,
+                colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary, contentColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("biometric_unlock_button")
+            ) {
+                Icon(Icons.Rounded.Fingerprint, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Unlock with Fingerprint / Face", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onSignOut,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Sign Out")
+            }
         }
     }
 }
@@ -172,12 +492,20 @@ private data class NavTab(val label: String, val icon: ImageVector, val badgeCou
 @Composable
 fun WuduCafeConnectedHost(
     currentUserId: String,
+    appPrefs: AppPreferences,
+    biometricEnabled: Boolean,
+    onBiometricEnabledChanged: (Boolean) -> Unit,
+    useSystemFont: Boolean,
+    onUseSystemFontChanged: (Boolean) -> Unit,
+    pendingRegName: String,
+    pendingRegPhone: String,
+    onConsumedPendingRegistration: () -> Unit,
+    onSignOut: () -> Unit,
     launchedTargetPortal: AppPortal? = null,
     onConsumedTargetPortal: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val biometricAvailability = remember(context) { checkBiometricAvailability(context) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -214,15 +542,33 @@ fun WuduCafeConnectedHost(
         }
     )
 
+    LaunchedEffect(currentUserId, pendingRegName, pendingRegPhone) {
+        if (pendingRegName.isNotBlank() || pendingRegPhone.isNotBlank()) {
+            viewModel.syncPendingRegistration(pendingRegName, pendingRegPhone)
+            onConsumedPendingRegistration()
+        }
+    }
+
     val activePortal by viewModel.activePortal.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val riderProfile by viewModel.riderProfile.collectAsStateWithLifecycle()
 
+    LaunchedEffect(userProfile?.email, userProfile?.displayName, userProfile?.phone) {
+        val profile = userProfile
+        val authUser = Firebase.auth.currentUser
+        appPrefs.saveLastUserContact(
+            name = profile?.displayName?.takeIf { it.isNotBlank() } ?: authUser?.displayName.orEmpty(),
+            email = profile?.email?.takeIf { it.isNotBlank() } ?: authUser?.email.orEmpty(),
+            phone = profile?.phone.orEmpty()
+        )
+    }
+
     val categoriesState by viewModel.categories.collectAsStateWithLifecycle()
     val productsState by viewModel.products.collectAsStateWithLifecycle()
     val promotionsState by viewModel.promotions.collectAsStateWithLifecycle()
     val addressesState by viewModel.addresses.collectAsStateWithLifecycle()
+    val wishlistState by viewModel.wishlist.collectAsStateWithLifecycle()
     val customerOrdersState by viewModel.customerOrders.collectAsStateWithLifecycle()
     val notificationsState by viewModel.notifications.collectAsStateWithLifecycle()
     val adminNotificationsState by viewModel.adminNotifications.collectAsStateWithLifecycle()
@@ -231,6 +577,7 @@ fun WuduCafeConnectedHost(
     val adminOrdersState by viewModel.adminOrders.collectAsStateWithLifecycle()
     val adminPaymentsState by viewModel.adminPayments.collectAsStateWithLifecycle()
     val adminRidersState by viewModel.adminRiders.collectAsStateWithLifecycle()
+    val adminCustomersState by viewModel.adminCustomers.collectAsStateWithLifecycle()
 
     val availablePickupsState by viewModel.availablePickups.collectAsStateWithLifecycle()
     val riderAssignedState by viewModel.riderAssignedOrders.collectAsStateWithLifecycle()
@@ -238,6 +585,11 @@ fun WuduCafeConnectedHost(
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val appliedPromo by viewModel.appliedPromo.collectAsStateWithLifecycle()
     val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
+
+    val allProducts = (productsState as? UiState.Success)?.data.orEmpty()
+    val wishlistItems = (wishlistState as? UiState.Success)?.data.orEmpty()
+    val wishlistIds = remember(wishlistItems) { wishlistItems.map { it.productId }.toSet() }
+    val customersList = (adminCustomersState as? UiState.Success)?.data.orEmpty()
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiChatState by aiViewModel.chatState.collectAsStateWithLifecycle()
@@ -271,6 +623,7 @@ fun WuduCafeConnectedHost(
     var showPortalSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(launchedTargetPortal, isAdmin, riderProfile) {
         val target = launchedTargetPortal ?: return@LaunchedEffect
@@ -310,6 +663,16 @@ fun WuduCafeConnectedHost(
     val adminNotifications = (adminNotificationsState as? UiState.Success)?.data.orEmpty()
 
     val isRiderUnlocked = riderProfile?.approved == true
+    val canSwitchPortals = isAdmin || isRiderUnlocked
+
+    LaunchedEffect(isAdmin, isRiderUnlocked, activePortal) {
+        if ((activePortal == AppPortal.ADMIN && !isAdmin) ||
+            (activePortal == AppPortal.RIDER && !isRiderUnlocked)
+        ) {
+            viewModel.switchPortal(AppPortal.CUSTOMER)
+        }
+    }
+
     val customerUnread = customerNotifications.count { !it.read }
     val adminUnread = if (isAdmin) adminNotifications.count { !it.read } else 0
     val riderUnread = if (isRiderUnlocked) riderNotifications.count { !it.read } else 0
@@ -415,41 +778,73 @@ fun WuduCafeConnectedHost(
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "${activePortal.label} Portal",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = portalAccent,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            if (canSwitchPortals) {
+                                Text(
+                                    text = "${activePortal.label} Portal",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = portalAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     },
                     actions = {
-                        Surface(
-                            onClick = { showPortalSheet = true },
-                            color = portalAccent.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .testTag("top_portal_switcher_pill")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapHoriz,
-                                    contentDescription = "Switch workspace",
-                                    tint = portalAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = activePortal.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = portalAccent,
-                                    fontWeight = FontWeight.Bold
-                                )
+                        if (canSwitchPortals) {
+                            val pillLabel = when {
+                                isAdmin -> activePortal.label
+                                activePortal == AppPortal.CUSTOMER -> "Switch to Rider"
+                                else -> "Customer"
                             }
+                            Surface(
+                                onClick = {
+                                    if (isAdmin) {
+                                        showPortalSheet = true
+                                    } else {
+                                        val nextPortal = if (activePortal == AppPortal.CUSTOMER) {
+                                            AppPortal.RIDER
+                                        } else {
+                                            AppPortal.CUSTOMER
+                                        }
+                                        viewModel.switchPortal(nextPortal)
+                                    }
+                                },
+                                color = portalAccent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .padding(end = 4.dp)
+                                    .testTag("top_portal_switcher_pill")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapHoriz,
+                                        contentDescription = "Switch workspace",
+                                        tint = portalAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = pillLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = portalAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(
+                            onClick = { showSignOutConfirm = true },
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .testTag("top_sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = "Sign out",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 )
@@ -527,9 +922,17 @@ fun WuduCafeConnectedHost(
                                     productsState = productsState,
                                     promotionsState = promotionsState,
                                     cartItems = cartItems,
+                                    wishlistIds = wishlistIds,
                                     isAdmin = isAdmin,
                                     onSeedMenu = { viewModel.seedCatalog() },
-                                    onAddToCart = { product, notes -> viewModel.addToCart(product, notes) },
+                                    onAddToCart = { product, notes, qty -> viewModel.addToCart(product, notes, qty) },
+                                    onBuyNow = { product, qty, notes ->
+                                        viewModel.addToCart(product, notes, qty)
+                                        showCheckoutSheet = true
+                                    },
+                                    onToggleWishlist = { product, currentlySaved ->
+                                        viewModel.toggleWishlist(product, currentlySaved)
+                                    },
                                     onUpdateQty = { id, notes, delta -> viewModel.updateCartQuantity(id, notes, delta) },
                                     onOpenCart = { showCheckoutSheet = true },
                                     onOpenAiAssistant = { showAiSheet = true }
@@ -538,6 +941,13 @@ fun WuduCafeConnectedHost(
                                     ordersState = customerOrdersState,
                                     isSubmitting = isSubmitting,
                                     onCancelOrder = { viewModel.cancelOrder(it) },
+                                    onConfirmDelivery = { viewModel.customerConfirmDelivery(it) },
+                                    onReorder = { order ->
+                                        viewModel.reorderToCart(order)
+                                        if (viewModel.cartItems.value.isNotEmpty()) {
+                                            showCheckoutSheet = true
+                                        }
+                                    },
                                     onSubmitReview = { order, rating, comment, done ->
                                         viewModel.submitReview(order, rating, comment, done)
                                     }
@@ -545,19 +955,54 @@ fun WuduCafeConnectedHost(
                                 else -> CustomerAccountScreen(
                                     userProfile = userProfile,
                                     addressesState = addressesState,
+                                    wishlistItems = wishlistItems,
+                                    products = allProducts,
                                     notificationsState = notificationsState,
                                     reviewsState = reviewsState,
                                     isSubmitting = isSubmitting,
-                                    onSaveAddress = { label, sub, street, land, phone, def, done ->
-                                        viewModel.saveAddress(label, sub, street, land, phone, def, done)
+                                    isPortalSwitcherVisible = canSwitchPortals,
+                                    isAdmin = isAdmin,
+                                    isRiderUnlocked = isRiderUnlocked,
+                                    biometricEnabled = biometricEnabled,
+                                    biometricAvailability = biometricAvailability,
+                                    useSystemFont = useSystemFont,
+                                    onSwitchToRider = {
+                                        if (isRiderUnlocked) {
+                                            viewModel.switchPortal(AppPortal.RIDER)
+                                        }
+                                    },
+                                    onToggleBiometric = { wantEnabled ->
+                                        if (!wantEnabled) {
+                                            onBiometricEnabledChanged(false)
+                                        } else {
+                                            val activity = context as? FragmentActivity
+                                            if (activity != null) {
+                                                launchBiometricPrompt(
+                                                    activity = activity,
+                                                    title = "Enable Fingerprint / Face Sign-In",
+                                                    subtitle = "Verify your biometric to enable lock & quick sign-in",
+                                                    onSuccess = {
+                                                        val name = userProfile?.displayName ?: "Wudu Guest"
+                                                        val email = userProfile?.email ?: ""
+                                                        appPrefs.saveBiometricAccountInfo(name, email)
+                                                        onBiometricEnabledChanged(true)
+                                                    },
+                                                    onError = { /* User cancelled or hardware issue */ }
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onToggleSystemFont = onUseSystemFontChanged,
+                                    onSaveAddress = { label, sub, street, land, phone, def, lat, lng, done ->
+                                        viewModel.saveAddress(label, sub, street, land, phone, def, lat, lng, done)
                                     },
                                     onDeleteAddress = { viewModel.deleteAddress(it) },
+                                    onAddToCart = { product -> viewModel.addToCart(product) },
+                                    onRemoveFromWishlist = { product -> viewModel.toggleWishlist(product, true) },
                                     onUpdateProfile = { name, phone -> viewModel.updateProfileContact(name, phone) },
                                     onMarkNotificationRead = { viewModel.markNotificationRead(it) },
                                     onOpenPortalSwitcher = { showPortalSheet = true },
-                                    onSignOut = {
-                                        signOutUser(credentialManager, scope)
-                                    }
+                                    onSignOut = { showSignOutConfirm = true }
                                 )
                             }
 
@@ -565,10 +1010,16 @@ fun WuduCafeConnectedHost(
                                 0 -> AdminOrdersScreen(
                                     ordersState = adminOrdersState,
                                     ridersState = adminRidersState,
+                                    productsCount = allProducts.size,
+                                    customersCount = customersList.size,
                                     briefState = adminBriefState,
+                                    isSubmitting = isSubmitting,
                                     onGenerateBrief = { orders -> aiViewModel.generateAdminBrief(orders) },
                                     onAdvanceOrder = { order, nextStatus, rider ->
                                         viewModel.adminAdvanceOrder(order, nextStatus, rider)
+                                    },
+                                    onSendLocationToRider = { order, lat, lng, done ->
+                                        viewModel.adminSendLocationToRider(order, lat, lng, done)
                                     }
                                 )
                                 1 -> AdminPaymentsScreen(
@@ -578,14 +1029,25 @@ fun WuduCafeConnectedHost(
                                 else -> AdminMenuAndRidersScreen(
                                     categoriesState = categoriesState,
                                     productsState = productsState,
+                                    promotionsState = promotionsState,
                                     ridersState = adminRidersState,
+                                    customersState = adminCustomersState,
                                     isSubmitting = isSubmitting,
                                     isSelfRider = riderProfile?.approved == true,
                                     onSeedMenu = { viewModel.seedCatalog() },
+                                    onCreateCategory = { name, desc, done ->
+                                        viewModel.adminCreateCategory(name, desc, done)
+                                    },
                                     onSaveProduct = { pid, cid, cname, name, desc, price, prep, img, imgBase64, feat, act, done ->
                                         viewModel.adminSaveProduct(pid, cid, cname, name, desc, price, prep, img, imgBase64, feat, act, done)
                                     },
                                     onToggleProduct = { viewModel.adminToggleProduct(it) },
+                                    onDeleteProduct = { prod, done -> viewModel.adminDeleteProduct(prod, done) },
+                                    onSavePromotion = { code, title, desc, pct, minOrder, done ->
+                                        viewModel.adminSavePromotion(code, title, desc, pct, minOrder, done)
+                                    },
+                                    onTogglePromotion = { viewModel.adminTogglePromotion(it) },
+                                    onDeletePromotion = { viewModel.adminDeletePromotion(it) },
                                     onRegisterRider = { uid, name, phone, veh, plate, done ->
                                         viewModel.adminRegisterRider(uid, name, phone, veh, plate, done)
                                     },
@@ -599,8 +1061,10 @@ fun WuduCafeConnectedHost(
                                 availablePickupsState = availablePickupsState,
                                 assignedOrdersState = riderAssignedState,
                                 onToggleDuty = { viewModel.riderToggleDuty(it) },
-                                onPickUpOrder = { viewModel.riderPickUpOrder(it) },
-                                onMarkDelivered = { viewModel.riderMarkDelivered(it) }
+                                onPickUpOrder = { order, lat, lng -> viewModel.riderPickUpOrder(order, lat, lng) },
+                                onUpdateLiveLocation = { order, lat, lng -> viewModel.riderUpdateLiveLocation(order, lat, lng) },
+                                onMarkDelivered = { viewModel.riderMarkDelivered(it) },
+                                onSignOut = { showSignOutConfirm = true }
                             )
                         }
                     }
@@ -619,6 +1083,28 @@ fun WuduCafeConnectedHost(
         }
     }
 
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("Sign Out?") },
+            text = { Text("Sign out of Wudu Cafe on this device?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirm = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonError, contentColor = Color.White)
+                ) {
+                    Text("Sign Out")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showCheckoutSheet && cartItems.isNotEmpty()) {
         val promos = (promotionsState as? UiState.Success)?.data.orEmpty()
         val addresses = (addressesState as? UiState.Success)?.data.orEmpty()
@@ -632,7 +1118,7 @@ fun WuduCafeConnectedHost(
             onUpdateQty = { id, notes, delta -> viewModel.updateCartQuantity(id, notes, delta) },
             onApplyPromo = { code -> viewModel.applyPromoCode(code, promos) },
             onRemovePromo = { viewModel.removePromo() },
-            onPlaceOrder = { name, phone, label, sub, street, land, payMethod, payRef, payerAcc, notes ->
+            onPlaceOrder = { name, phone, label, sub, street, land, lat, lng, payMethod, payRef, payerAcc, notes ->
                 viewModel.placeOrder(
                     customerName = name,
                     customerPhone = phone,
@@ -640,13 +1126,15 @@ fun WuduCafeConnectedHost(
                     subCity = sub,
                     streetDetails = street,
                     landmark = land,
+                    deliveryLat = lat,
+                    deliveryLng = lng,
                     paymentMethod = payMethod,
                     paymentReference = payRef,
                     payerAccount = payerAcc,
                     orderNotes = notes,
                     onSuccess = {
                         showCheckoutSheet = false
-                        customerTab = 1 // Jump straight to live order tracking!
+                        customerTab = 1
                     }
                 )
             },
@@ -654,14 +1142,15 @@ fun WuduCafeConnectedHost(
         )
     }
 
-    if (showPortalSheet) {
+    if (showPortalSheet && canSwitchPortals) {
         PortalSwitcherSheet(
             currentPortal = activePortal,
             currentUid = currentUserId,
             isAdminUnlocked = isAdmin,
-            isRiderUnlocked = riderProfile?.approved == true,
+            isRiderUnlocked = isRiderUnlocked,
             onSelectPortal = { portal -> viewModel.switchPortal(portal) },
             onUnlockSelfAsRider = { viewModel.adminActivateSelfAsRider() },
+            onSignOut = { showSignOutConfirm = true },
             onDismiss = { showPortalSheet = false }
         )
     }

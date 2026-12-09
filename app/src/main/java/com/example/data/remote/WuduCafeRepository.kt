@@ -18,6 +18,7 @@ import com.example.data.model.RiderDutyStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.model.VehicleType
+import com.example.data.model.WishlistItem
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
@@ -92,30 +93,51 @@ class WuduCafeRepository(
 
     // --- USER PROFILE & ROLE ACCESS ---
 
-    suspend fun ensureUserProfile(): Result<UserProfile> = try {
+    suspend fun ensureUserProfile(
+        pendingName: String = "",
+        pendingPhone: String = ""
+    ): Result<UserProfile> = try {
         val user = auth.currentUser ?: error("Not signed in")
         val uid = user.uid
+        val cleanPendingName = pendingName.trim().take(80)
+        val cleanPendingPhone = pendingPhone.trim().take(25)
         val docRef = db.collection("users").document(uid)
         val existingSnap = docRef.get().await()
         if (existingSnap.exists()) {
             val existing = existingSnap.toObject(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
                 ?: UserProfile(userId = uid, displayName = user.displayName ?: "Wudu Guest", email = user.email ?: "")
-            Result.success(existing)
+            val updates = mutableMapOf<String, Any>()
+            if (cleanPendingName.isNotEmpty() && (existing.displayName.isBlank() || existing.displayName == "Wudu Guest")) {
+                updates["displayName"] = cleanPendingName
+            }
+            if (cleanPendingPhone.isNotEmpty() && existing.phone != cleanPendingPhone) {
+                updates["phone"] = cleanPendingPhone
+            }
+            if (updates.isNotEmpty()) {
+                updates["updatedAt"] = FieldValue.serverTimestamp()
+                docRef.update(updates).await()
+                val refreshed = docRef.get().await().toObject(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE) ?: existing
+                Result.success(refreshed)
+            } else {
+                Result.success(existing)
+            }
         } else {
             val initialRole = if (isBootstrappedAdmin()) UserRole.ADMIN.name else UserRole.CUSTOMER.name
-            val displayName = (user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore("@") ?: "Wudu Guest").take(80)
+            val displayName = cleanPendingName.ifEmpty {
+                user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore("@") ?: "Wudu Guest"
+            }.take(80)
             val payload = mapOf(
                 "userId" to uid,
                 "displayName" to displayName,
                 "email" to (user.email ?: "").take(120),
-                "phone" to "",
+                "phone" to cleanPendingPhone,
                 "role" to initialRole,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
             val created = docRef.get().await().toObject(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
-                ?: UserProfile(id = uid, userId = uid, displayName = displayName, email = user.email ?: "", role = initialRole)
+                ?: UserProfile(id = uid, userId = uid, displayName = displayName, email = user.email ?: "", phone = cleanPendingPhone, role = initialRole)
             Result.success(created)
         }
     } catch (e: CancellationException) {
@@ -443,7 +465,9 @@ class WuduCafeRepository(
         streetDetails: String,
         landmark: String,
         phone: String,
-        defaultAddress: Boolean
+        defaultAddress: Boolean,
+        latitude: Double = 0.0,
+        longitude: Double = 0.0
     ): Result<Unit> = try {
         val uid = requireUserId()
         val cleanLabel = label.trim().take(40)
@@ -454,19 +478,22 @@ class WuduCafeRepository(
         require(cleanLabel.isNotEmpty() && cleanSubCity.isNotEmpty() && cleanStreet.isNotEmpty() && cleanPhone.isNotEmpty()) {
             "Label, sub-city, street details, and phone are required."
         }
+        val payload = mutableMapOf<String, Any>(
+            "label" to cleanLabel,
+            "subCity" to cleanSubCity,
+            "streetDetails" to cleanStreet,
+            "landmark" to cleanLandmark,
+            "phone" to cleanPhone,
+            "defaultAddress" to defaultAddress,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (latitude in -90.0..90.0 && longitude in -180.0..180.0 && (latitude != 0.0 || longitude != 0.0)) {
+            payload["latitude"] = latitude
+            payload["longitude"] = longitude
+        }
         val docRef = db.collection("users").document(uid).collection("addresses").document()
-        docRef.set(
-            mapOf(
-                "label" to cleanLabel,
-                "subCity" to cleanSubCity,
-                "streetDetails" to cleanStreet,
-                "landmark" to cleanLandmark,
-                "phone" to cleanPhone,
-                "defaultAddress" to defaultAddress,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        ).await()
+        docRef.set(payload).await()
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
@@ -483,6 +510,50 @@ class WuduCafeRepository(
         throw e
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.DELETE, "users/${auth.currentUser?.uid}/addresses/$addressId")
+        Result.failure(e)
+    }
+
+    // --- WISHLIST / FAVORITES ---
+
+    fun observeWishlist(userId: String): Flow<List<WishlistItem>> =
+        db.collection("users").document(userId).collection("wishlist")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(WishlistItem::class.java, ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                if (auth.currentUser?.uid == userId) {
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "users/$userId/wishlist")
+                }
+                throw error
+            }
+
+    suspend fun toggleWishlist(product: MenuProduct, currentlySaved: Boolean): Result<Boolean> = try {
+        val uid = requireUserId()
+        val ref = db.collection("users").document(uid).collection("wishlist").document(product.id)
+        if (currentlySaved) {
+            ref.delete().await()
+            Result.success(false)
+        } else {
+            ref.set(
+                mapOf(
+                    "productId" to product.id,
+                    "productName" to product.name.trim().ifEmpty { "Wudu Dish" }.take(80),
+                    "categoryName" to product.categoryName.trim().ifEmpty { "Menu" }.take(60),
+                    "priceEtb" to product.priceEtb.coerceAtLeast(1.0),
+                    "imageKey" to product.imageKey.ifBlank { "coffee" }.take(60),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(true)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/wishlist/${product.id}")
         Result.failure(e)
     }
 
@@ -585,6 +656,8 @@ class WuduCafeRepository(
         subCity: String,
         streetDetails: String,
         landmark: String,
+        deliveryLat: Double = 0.0,
+        deliveryLng: Double = 0.0,
         cartItems: List<CartItem>,
         deliveryFeeEtb: Double,
         discountEtb: Double,
@@ -649,6 +722,14 @@ class WuduCafeRepository(
             "eligibleRiderUids" to emptyList<String>(),
             "notes" to orderNotes.trim().take(300),
             "reviewed" to false,
+            "cafeLat" to 9.005401,
+            "cafeLng" to 38.763611,
+            "deliveryLat" to deliveryLat.coerceIn(-90.0, 90.0),
+            "deliveryLng" to deliveryLng.coerceIn(-180.0, 180.0),
+            "riderLat" to 0.0,
+            "riderLng" to 0.0,
+            "locationSharedToRider" to false,
+            "customerConfirmedDelivery" to false,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -734,6 +815,67 @@ class WuduCafeRepository(
                 senderRole = UserRole.CUSTOMER
             )
         )
+        batch.commit().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "orders/${order.id}")
+        Result.failure(e)
+    }
+
+    suspend fun customerConfirmDelivery(order: Order): Result<Unit> = try {
+        val uid = requireUserId()
+        check(order.customerId == uid) { "Only the order owner can confirm delivery." }
+        val batch = db.batch()
+        val updates = if (order.parsedStatus() == OrderStatus.DELIVERED) {
+            mapOf(
+                "customerConfirmedDelivery" to true,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        } else {
+            mapOf(
+                "status" to OrderStatus.DELIVERED.name,
+                "customerConfirmedDelivery" to true,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        }
+        batch.update(db.collection("orders").document(order.id), updates)
+
+        batch.set(
+            db.collection("users").document(uid).collection("notifications").document(),
+            userNotificationPayload(
+                title = "Delivery Confirmed (${order.orderNumber})",
+                message = "Thank you for confirming receipt of your Wudu Cafe order!",
+                orderId = order.id,
+                orderStatus = OrderStatus.DELIVERED.name,
+                targetPortal = AppPortal.CUSTOMER
+            )
+        )
+        batch.set(
+            db.collection("admin_notifications").document(),
+            adminNotificationPayload(
+                title = "Customer Confirmed Receipt (${order.orderNumber})",
+                message = "${order.customerName.ifBlank { "Customer" }} confirmed receiving ${order.orderNumber} (Dersognal).",
+                orderId = order.id,
+                orderStatus = OrderStatus.DELIVERED.name,
+                eventType = "ORDER_DELIVERED",
+                senderId = uid,
+                senderRole = UserRole.CUSTOMER
+            )
+        )
+        if (order.riderId.isNotBlank()) {
+            batch.set(
+                db.collection("users").document(order.riderId).collection("notifications").document(),
+                userNotificationPayload(
+                    title = "Customer Confirmed (${order.orderNumber})",
+                    message = "${order.customerName.ifBlank { "Customer" }} confirmed receiving your delivery.",
+                    orderId = order.id,
+                    orderStatus = OrderStatus.DELIVERED.name,
+                    targetPortal = AppPortal.RIDER
+                )
+            )
+        }
         batch.commit().await()
         Result.success(Unit)
     } catch (e: CancellationException) {
@@ -1016,6 +1158,67 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
+    suspend fun adminSendLocationToRider(
+        order: Order,
+        deliveryLat: Double,
+        deliveryLng: Double,
+        allApprovedRiderUids: List<String> = emptyList()
+    ): Result<Unit> = try {
+        requireUserId()
+        val cleanLat = deliveryLat.coerceIn(-90.0, 90.0)
+        val cleanLng = deliveryLng.coerceIn(-180.0, 180.0)
+        require(cleanLat != 0.0 || cleanLng != 0.0) { "Please select valid map coordinates first." }
+
+        val batch = db.batch()
+        batch.update(
+            db.collection("orders").document(order.id),
+            mapOf(
+                "deliveryLat" to cleanLat,
+                "deliveryLng" to cleanLng,
+                "locationSharedToRider" to true,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+
+        val targetRiders = when {
+            order.riderId.isNotBlank() -> listOf(order.riderId)
+            order.eligibleRiderUids.isNotEmpty() -> order.eligibleRiderUids
+            else -> allApprovedRiderUids
+        }.distinct().take(50)
+
+        targetRiders.forEach { riderUid ->
+            batch.set(
+                db.collection("users").document(riderUid).collection("notifications").document(),
+                userNotificationPayload(
+                    title = "Map Pin Sent: ${order.orderNumber}",
+                    message = "Admin shared verified GPS destination (${order.deliverySubCity}, ${order.deliveryStreetDetails}). Open Google Maps to navigate.",
+                    orderId = order.id,
+                    orderStatus = order.status,
+                    targetPortal = AppPortal.RIDER
+                )
+            )
+        }
+
+        batch.set(
+            db.collection("users").document(order.customerId).collection("notifications").document(),
+            userNotificationPayload(
+                title = "Delivery Pin Verified (${order.orderNumber})",
+                message = "Admin verified your delivery map location and shared it with your Rider.",
+                orderId = order.id,
+                orderStatus = order.status,
+                targetPortal = AppPortal.CUSTOMER
+            )
+        )
+
+        batch.commit().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "orders/${order.id}")
+        Result.failure(e)
+    }
+
     suspend fun adminSaveProduct(
         productId: String?,
         categoryId: String,
@@ -1095,6 +1298,121 @@ class WuduCafeRepository(
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.UPDATE, "products/${product.id}")
         Result.failure(e)
+    }
+
+    suspend fun adminDeleteProduct(productId: String): Result<Unit> = try {
+        requireUserId()
+        db.collection("products").document(productId).delete().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, "products/$productId")
+        Result.failure(e)
+    }
+
+    suspend fun adminSaveCategory(
+        name: String,
+        description: String,
+        displayOrder: Long
+    ): Result<Unit> = try {
+        requireUserId()
+        val cleanName = name.trim().take(60)
+        val cleanDesc = description.trim().take(200)
+        require(cleanName.isNotEmpty()) { "Category name is required." }
+        db.collection("categories").document().set(
+            mapOf(
+                "name" to cleanName,
+                "description" to cleanDesc,
+                "displayOrder" to displayOrder.coerceIn(0L, 1000L),
+                "active" to true,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.CREATE, "categories")
+        Result.failure(e)
+    }
+
+    suspend fun adminSavePromotion(
+        code: String,
+        title: String,
+        description: String,
+        discountPercent: Long,
+        minOrderEtb: Double
+    ): Result<Unit> = try {
+        requireUserId()
+        val cleanCode = code.trim().uppercase().take(24)
+        val cleanTitle = title.trim().take(80)
+        val cleanDesc = description.trim().take(200)
+        require(cleanCode.length >= 2 && cleanTitle.isNotEmpty()) { "Promo code (min 2 chars) and title are required." }
+        require(discountPercent in 1L..90L) { "Discount percent must be between 1 and 90." }
+        db.collection("promotions").document().set(
+            mapOf(
+                "code" to cleanCode,
+                "title" to cleanTitle,
+                "description" to cleanDesc,
+                "discountPercent" to discountPercent,
+                "minOrderEtb" to minOrderEtb.coerceIn(0.0, 100000.0),
+                "active" to true,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.CREATE, "promotions")
+        Result.failure(e)
+    }
+
+    suspend fun adminTogglePromotionActive(promo: Promotion): Result<Unit> = try {
+        requireUserId()
+        db.collection("promotions").document(promo.id).update(
+            mapOf(
+                "active" to !promo.active,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "promotions/${promo.id}")
+        Result.failure(e)
+    }
+
+    suspend fun adminDeletePromotion(promoId: String): Result<Unit> = try {
+        requireUserId()
+        db.collection("promotions").document(promoId).delete().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, "promotions/$promoId")
+        Result.failure(e)
+    }
+
+    fun observeCustomersForAdmin(): Flow<List<UserProfile>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection("users")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    emit(emptyList())
+                }
+        )
     }
 
     suspend fun adminRegisterRider(
@@ -1250,28 +1568,39 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
-    suspend fun riderPickUpOrder(order: Order, rider: DeliveryPersonnel): Result<Unit> = try {
+    suspend fun riderPickUpOrder(
+        order: Order,
+        rider: DeliveryPersonnel,
+        riderLat: Double = 0.0,
+        riderLng: Double = 0.0
+    ): Result<Unit> = try {
         val uid = requireUserId()
         check(uid == rider.riderId) { "Rider UID mismatch" }
+        val hasGps = riderLat != 0.0 || riderLng != 0.0
+        val orderUpdates = mutableMapOf<String, Any>(
+            "riderId" to uid,
+            "riderName" to rider.name.take(80),
+            "riderVehicle" to rider.parsedVehicle().label.take(40),
+            "status" to OrderStatus.OUT_FOR_DELIVERY.name,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        val riderUpdates = mutableMapOf<String, Any>(
+            "dutyStatus" to RiderDutyStatus.ON_DELIVERY.name,
+            "activeDeliveriesCount" to (rider.activeDeliveriesCount + 1L).coerceAtMost(50L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (hasGps) {
+            val cleanLat = riderLat.coerceIn(-90.0, 90.0)
+            val cleanLng = riderLng.coerceIn(-180.0, 180.0)
+            orderUpdates["riderLat"] = cleanLat
+            orderUpdates["riderLng"] = cleanLng
+            riderUpdates["currentLat"] = cleanLat
+            riderUpdates["currentLng"] = cleanLng
+        }
+
         val batch = db.batch()
-        batch.update(
-            db.collection("orders").document(order.id),
-            mapOf(
-                "riderId" to uid,
-                "riderName" to rider.name.take(80),
-                "riderVehicle" to rider.parsedVehicle().label.take(40),
-                "status" to OrderStatus.OUT_FOR_DELIVERY.name,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
-        batch.update(
-            db.collection("delivery_personnel").document(uid),
-            mapOf(
-                "dutyStatus" to RiderDutyStatus.ON_DELIVERY.name,
-                "activeDeliveriesCount" to (rider.activeDeliveriesCount + 1L).coerceAtMost(50L),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
+        batch.update(db.collection("orders").document(order.id), orderUpdates)
+        batch.update(db.collection("delivery_personnel").document(uid), riderUpdates)
         batch.set(
             db.collection("users").document(order.customerId).collection("notifications").document(),
             userNotificationPayload(
@@ -1292,6 +1621,42 @@ class WuduCafeRepository(
                 eventType = "ORDER_PICKED_UP",
                 senderId = uid,
                 senderRole = UserRole.RIDER
+            )
+        )
+        batch.commit().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "orders/${order.id}")
+        Result.failure(e)
+    }
+
+    suspend fun riderUpdateLiveLocation(
+        order: Order,
+        rider: DeliveryPersonnel,
+        lat: Double,
+        lng: Double
+    ): Result<Unit> = try {
+        val uid = requireUserId()
+        check(uid == rider.riderId) { "Rider UID mismatch" }
+        val cleanLat = lat.coerceIn(-90.0, 90.0)
+        val cleanLng = lng.coerceIn(-180.0, 180.0)
+        val batch = db.batch()
+        batch.update(
+            db.collection("orders").document(order.id),
+            mapOf(
+                "riderLat" to cleanLat,
+                "riderLng" to cleanLng,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.update(
+            db.collection("delivery_personnel").document(uid),
+            mapOf(
+                "currentLat" to cleanLat,
+                "currentLng" to cleanLng,
+                "updatedAt" to FieldValue.serverTimestamp()
             )
         )
         batch.commit().await()
@@ -1330,7 +1695,7 @@ class WuduCafeRepository(
             db.collection("users").document(order.customerId).collection("notifications").document(),
             userNotificationPayload(
                 title = "Order Delivered (${order.orderNumber})",
-                message = "Your Wudu Cafe order has arrived! Tap to rate your experience.",
+                message = "Your Wudu Cafe order has arrived! Tap Confirm Received and rate your experience.",
                 orderId = order.id,
                 orderStatus = OrderStatus.DELIVERED.name,
                 targetPortal = AppPortal.CUSTOMER

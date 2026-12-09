@@ -26,6 +26,8 @@
         "landmark": { "type": "string" },
         "phone": { "type": "string" },
         "defaultAddress": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -57,6 +59,8 @@
         "activeDeliveriesCount": { "type": "integer" },
         "totalCompletedDeliveries": { "type": "integer" },
         "approved": { "type": "boolean" },
+        "currentLat": { "type": "number" },
+        "currentLng": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -143,6 +147,14 @@
         "eligibleRiderUids": { "type": "array" },
         "notes": { "type": "string" },
         "reviewed": { "type": "boolean" },
+        "cafeLat": { "type": "number" },
+        "cafeLng": { "type": "number" },
+        "deliveryLat": { "type": "number" },
+        "deliveryLng": { "type": "number" },
+        "riderLat": { "type": "number" },
+        "riderLng": { "type": "number" },
+        "locationSharedToRider": { "type": "boolean" },
+        "customerConfirmedDelivery": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -214,6 +226,20 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "message", "orderId", "orderStatus", "eventType", "senderId", "senderRole", "targetPortal", "read", "createdAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Customer saved favorite dish in their Wudu Cafe wishlist.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "priceEtb": { "type": "number" },
+        "imageKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "categoryName", "priceEtb", "imageKey", "createdAt"]
     }
   },
   "firestore": {
@@ -224,6 +250,10 @@
     "/users/{userId}/addresses/{addressId}": {
       "schema": { "$ref": "#/entities/DeliveryAddress" },
       "description": "Private customer delivery addresses."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Customer favorite dishes and wishlist items."
     },
     "/users/{userId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },

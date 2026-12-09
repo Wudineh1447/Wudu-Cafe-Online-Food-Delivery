@@ -1,5 +1,10 @@
 package com.example.ui.rider
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,10 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,13 +36,20 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,9 +58,14 @@ import com.example.data.model.Order
 import com.example.data.model.OrderStatus
 import com.example.data.model.RiderDutyStatus
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.InteractiveDeliveryMapCard
 import com.example.ui.components.OrderStatusBadge
 import com.example.ui.components.PaymentBadge
+import com.example.ui.components.fetchCurrentDeviceLocation
 import com.example.ui.components.formatEtb
+import com.example.ui.components.guessSubCityCoords
+import com.example.ui.components.hasLocationPermission
+import com.example.ui.components.openGoogleMapsDirections
 import com.example.ui.state.UiState
 import com.example.ui.theme.RiderTeal
 import com.example.ui.theme.SageSuccess
@@ -56,9 +76,13 @@ fun RiderDashboardScreen(
     availablePickupsState: UiState<List<Order>>,
     assignedOrdersState: UiState<List<Order>>,
     onToggleDuty: (RiderDutyStatus) -> Unit,
-    onPickUpOrder: (Order) -> Unit,
-    onMarkDelivered: (Order) -> Unit
+    onPickUpOrder: (Order, Double, Double) -> Unit,
+    onUpdateLiveLocation: (Order, Double, Double) -> Unit,
+    onMarkDelivered: (Order) -> Unit,
+    onSignOut: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+
     if (riderProfile == null) {
         Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
             EmptyStateCard(
@@ -68,6 +92,58 @@ fun RiderDashboardScreen(
             )
         }
         return
+    }
+
+    var pendingGpsAction by remember { mutableStateOf<((Double, Double) -> Unit)?>(null) }
+    var gpsFeedback by remember { mutableStateOf<String?>(null) }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val callback = pendingGpsAction
+        pendingGpsAction = null
+        if (granted && callback != null) {
+            fetchCurrentDeviceLocation(
+                context = context,
+                onSuccess = { lat, lng ->
+                    gpsFeedback = null
+                    callback(lat, lng)
+                },
+                onError = { err ->
+                    gpsFeedback = err
+                    callback(0.0, 0.0)
+                }
+            )
+        } else {
+            gpsFeedback = "Enable location permission to share live delivery coordinates."
+            callback?.invoke(0.0, 0.0)
+        }
+    }
+
+    val runWithGps: ((Double, Double) -> Unit) -> Unit = { callback ->
+        if (hasLocationPermission(context)) {
+            fetchCurrentDeviceLocation(
+                context = context,
+                onSuccess = { lat, lng ->
+                    gpsFeedback = null
+                    callback(lat, lng)
+                },
+                onError = { err ->
+                    gpsFeedback = err
+                    callback(0.0, 0.0)
+                }
+            )
+        } else {
+            pendingGpsAction = callback
+            locationLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
     }
 
     val pickups = (availablePickupsState as? UiState.Success)?.data.orEmpty()
@@ -97,7 +173,7 @@ fun RiderDashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = riderProfile.name,
                                 style = MaterialTheme.typography.headlineMedium,
@@ -109,24 +185,39 @@ fun RiderDashboardScreen(
                                 color = Color.White.copy(alpha = 0.85f)
                             )
                         }
-                        Surface(
-                            color = Color.White.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(12.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            Surface(
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text(
-                                    text = "${riderProfile.totalCompletedDeliveries}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Delivered",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "${riderProfile.totalCompletedDeliveries}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Delivered",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onSignOut,
+                                modifier = Modifier.testTag("rider_sign_out_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = "Sign Out",
+                                    tint = Color.White
                                 )
                             }
                         }
@@ -147,6 +238,9 @@ fun RiderDashboardScreen(
                                 )
                             )
                         }
+                    }
+                    gpsFeedback?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.labelSmall, color = Color.White)
                     }
                 }
             }
@@ -171,7 +265,8 @@ fun RiderDashboardScreen(
                 RiderOrderCard(
                     order = order,
                     isClaimedByMe = true,
-                    onPickUp = { onPickUpOrder(order) },
+                    onPickUp = { runWithGps { lat, lng -> onPickUpOrder(order, lat, lng) } },
+                    onShareLiveGps = { runWithGps { lat, lng -> if (lat != 0.0 || lng != 0.0) onUpdateLiveLocation(order, lat, lng) } },
                     onMarkDelivered = { onMarkDelivered(order) }
                 )
             }
@@ -196,7 +291,8 @@ fun RiderDashboardScreen(
                 RiderOrderCard(
                     order = order,
                     isClaimedByMe = false,
-                    onPickUp = { onPickUpOrder(order) },
+                    onPickUp = { runWithGps { lat, lng -> onPickUpOrder(order, lat, lng) } },
+                    onShareLiveGps = {},
                     onMarkDelivered = {}
                 )
             }
@@ -219,9 +315,12 @@ fun RiderDashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(order.orderNumber, style = MaterialTheme.typography.titleMedium)
                             Text("${order.customerName} • ${order.deliverySubCity}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (order.customerConfirmedDelivery) {
+                                Text("Customer confirmed receipt ✓", style = MaterialTheme.typography.labelSmall, color = SageSuccess)
+                            }
                         }
                         OrderStatusBadge(OrderStatus.DELIVERED)
                     }
@@ -236,9 +335,19 @@ private fun RiderOrderCard(
     order: Order,
     isClaimedByMe: Boolean,
     onPickUp: () -> Unit,
+    onShareLiveGps: () -> Unit,
     onMarkDelivered: () -> Unit
 ) {
+    val context = LocalContext.current
     val status = order.parsedStatus()
+    val effectiveCoords = remember(order) {
+        if (order.deliveryLat != 0.0 && order.deliveryLng != 0.0) {
+            order.deliveryLat to order.deliveryLng
+        } else {
+            guessSubCityCoords(order.deliverySubCity)
+        }
+    }
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
@@ -251,7 +360,10 @@ private fun RiderOrderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(order.orderNumber, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Column {
+                    Text(order.orderNumber, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(order.estimatedDeliveryLabel(), style = MaterialTheme.typography.labelSmall, color = RiderTeal, fontWeight = FontWeight.SemiBold)
+                }
                 OrderStatusBadge(status)
             }
 
@@ -265,6 +377,17 @@ private fun RiderOrderCard(
                     fontWeight = FontWeight.Medium
                 )
             }
+
+            InteractiveDeliveryMapCard(
+                deliveryLat = effectiveCoords.first,
+                deliveryLng = effectiveCoords.second,
+                riderLat = order.riderLat,
+                riderLng = order.riderLng,
+                cafeLat = order.cafeLat,
+                cafeLng = order.cafeLng,
+                destinationLabel = "${order.deliveryStreetDetails}, ${order.deliverySubCity}",
+                locationVerifiedForRider = order.locationSharedToRider
+            )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -282,16 +405,55 @@ private fun RiderOrderCard(
                 style = MaterialTheme.typography.labelLarge
             )
 
-            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${order.customerPhone.trim()}"))
+                        runCatching { context.startActivity(dialIntent) }
+                    },
+                    enabled = order.customerPhone.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("rider_call_${order.id}")
+                ) {
+                    Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Call")
+                }
+                OutlinedButton(
+                    onClick = {
+                        openGoogleMapsDirections(
+                            context = context,
+                            destLat = effectiveCoords.first,
+                            destLng = effectiveCoords.second,
+                            fallbackAddress = "${order.deliveryStreetDetails}, ${order.deliverySubCity}"
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("rider_nav_${order.id}")
+                ) {
+                    Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Google Maps")
+                }
+            }
 
             if (status == OrderStatus.READY_FOR_PICKUP) {
                 Button(
                     onClick = onPickUp,
-                    colors = ButtonDefaults.buttonColors(containerColor = RiderTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = RiderTeal, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("rider_pickup_${order.id}")
                 ) {
                     Icon(Icons.Rounded.DeliveryDining, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -299,13 +461,25 @@ private fun RiderOrderCard(
                     Text(if (isClaimedByMe) "Confirm Pick Up & Start Delivery" else "Accept & Pick Up Order")
                 }
             } else if (status == OrderStatus.OUT_FOR_DELIVERY) {
-                Button(
-                    onClick = onMarkDelivered,
-                    colors = ButtonDefaults.buttonColors(containerColor = SageSuccess),
+                OutlinedButton(
+                    onClick = onShareLiveGps,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
+                        .testTag("rider_share_gps_${order.id}")
+                ) {
+                    Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Update My Live GPS Location")
+                }
+                Button(
+                    onClick = onMarkDelivered,
+                    colors = ButtonDefaults.buttonColors(containerColor = SageSuccess, contentColor = Color.White),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("rider_deliver_${order.id}")
                 ) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
