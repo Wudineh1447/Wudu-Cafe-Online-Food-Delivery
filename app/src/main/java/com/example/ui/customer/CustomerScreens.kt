@@ -1403,7 +1403,15 @@ fun CheckoutBottomSheet(
             OutlinedTextField(
                 value = payerAccount,
                 onValueChange = { payerAccount = it },
-                label = { Text("Your ${selectedPayment.displayName} Phone / Account *") },
+                label = {
+                    Text(
+                        if (selectedPayment == PaymentMethod.CBE) {
+                            "Your CBE Transfer Account"
+                        } else {
+                            "Your ${selectedPayment.displayName} Phone / Account *"
+                        }
+                    )
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()

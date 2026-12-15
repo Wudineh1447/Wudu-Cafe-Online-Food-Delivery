@@ -1239,7 +1239,7 @@ function renderCartDrawer() {
         `).join("")}
       </div>
 
-      <div class="field"><label>Your Payer Phone / Account</label><input id="coPayerAcc" required placeholder="09... or CBE account" value="${esc(custPhone)}" /></div>
+      <div class="field"><label id="coPayerAccLabel">${selectedPay === "CBE" ? "Your CBE Transfer Account" : "Your Payer Phone / Account"}</label><input id="coPayerAcc" required placeholder="${selectedPay === "CBE" ? "Your CBE account number" : "09... or CBE account"}" value="${esc(custPhone)}" /></div>
       <div class="field"><label>Transaction Reference ID</label><input id="coPayRef" required minlength="3" placeholder="e.g. TXN88412 or FT2412..." /></div>
       <div class="field"><label>Order Notes (Optional)</label><textarea id="coNotes" rows="2" placeholder="Gate code, spice level..."></textarea></div>
 
@@ -1276,6 +1276,10 @@ function renderCartDrawer() {
     opt.onclick = () => {
       selectedPay = opt.dataset.pm;
       body.querySelectorAll(".payment-option").forEach((el) => el.classList.toggle("selected", el.dataset.pm === selectedPay));
+      const lbl = document.getElementById("coPayerAccLabel");
+      const inp = document.getElementById("coPayerAcc");
+      if (lbl) lbl.textContent = selectedPay === "CBE" ? "Your CBE Transfer Account" : "Your Payer Phone / Account";
+      if (inp) inp.placeholder = selectedPay === "CBE" ? "Your CBE account number" : "09... or CBE account";
     };
   });
 
