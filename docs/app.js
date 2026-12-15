@@ -2019,7 +2019,7 @@ function renderAdminPortal() {
             <button type="button" class="btn btn-admin btn-sm" data-save-status="${esc(o.id)}">Update Status</button>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; padding-top:10px; border-top:1px dashed var(--warm-border);">
-            <select data-admin-rider="${esc(o.id)}" style="padding:8px; border-radius:8px; border:1px solid var(--warm-border); min-width:190px;">
+            <select data-admin-rider="${esc(o.id)}" style="padding:8px; border-radius:8px; border:1px solid var(--warm-border); min-width:160px; max-width:100%; flex:1 1 180px;">
               <option value="">-- Choose Rider to Assign --</option>
               ${ridersList.map((r) => `
                 <option value="${esc(r.riderId)}" ${o.riderId === r.riderId ? "selected" : ""}>
