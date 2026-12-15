@@ -1979,6 +1979,13 @@ function renderAdminPortal() {
         <div class="kpi-card"><span>Menu Items</span><strong>${state.products.length}</strong></div>
         <div class="kpi-card"><span>Customers</span><strong>${state.allUsers.length}</strong></div>
       </div>
+      <div class="card" style="margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
+        <div>
+          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v1.1</span>)</strong>
+          <div style="font-size:0.84rem; color:var(--text-muted);">Customers, Admins &amp; Riders on older APKs automatically receive an "Update New Version" alert when a newer APK is published.</div>
+        </div>
+        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe.apk?v=2" download="WuduCafe.apk">⬇ Latest APK</a>
+      </div>
       <div class="card">
         <h3>Recent Orders</h3>
         <div class="stack-list" style="margin-top:12px;">
@@ -2925,10 +2932,33 @@ if (closeAppBannerBtn && appDownloadBanner) {
   };
 }
 const notifyApkDownload = () => {
-  toast("Downloading WuduCafe.apk (30 MB)... Open the downloaded file to install Wudu Cafe on Android.");
+  toast("Downloading latest WuduCafe.apk... Open the downloaded file to install or update Wudu Cafe on Android.");
 };
 if (downloadApkBannerBtn) downloadApkBannerBtn.onclick = notifyApkDownload;
 if (footerApkBtn) footerApkBtn.onclick = notifyApkDownload;
+
+// Always point new downloads to the latest APK version in version.json (no stale browser cache)
+(async function syncLatestApkMetadata() {
+  try {
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const vCode = Number(data.latestVersionCode || 2);
+    const vName = String(data.latestVersionName || "1.1");
+    const freshHref = `WuduCafe.apk?v=${vCode}`;
+    if (downloadApkBannerBtn) downloadApkBannerBtn.href = freshHref;
+    if (footerApkBtn) {
+      footerApkBtn.href = freshHref;
+      footerApkBtn.textContent = `⬇ Android APK (v${vName})`;
+    }
+    const titleEl = document.getElementById("apkBannerTitle");
+    if (titleEl) titleEl.textContent = `Download Wudu Cafe App (APK v${vName})`;
+    const adminApkBtn = document.getElementById("adminDownloadApkBtn");
+    if (adminApkBtn) adminApkBtn.href = freshHref;
+    const adminVerLabel = document.getElementById("adminApkVersionLabel");
+    if (adminVerLabel) adminVerLabel.textContent = `v${vName}`;
+  } catch { /* ignore offline check */ }
+})();
 
 // Initial Paint
 renderAll();

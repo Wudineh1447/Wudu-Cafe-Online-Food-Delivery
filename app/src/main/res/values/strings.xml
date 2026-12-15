@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Wudu Cafe</string>
+    <string name="update_new_version_title">Update New Version</string>
+    <string name="update_now_button">Update Now</string>
+    <string name="update_later_button">Later</string>
 </resources>

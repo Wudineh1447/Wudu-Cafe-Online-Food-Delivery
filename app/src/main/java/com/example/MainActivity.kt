@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -76,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -118,8 +121,11 @@ import com.example.ui.state.WuduCafeViewModel
 import com.example.ui.theme.AdminIndigo
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.RiderTeal
+import com.example.ui.theme.SageSuccess
 import com.example.ui.theme.TerracottaPrimary
 import com.example.ui.theme.WuduCafeTheme
+import com.example.update.AppUpdateChecker
+import com.example.update.AppUpdateInfo
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -209,6 +215,24 @@ fun WuduCafeAppRoot(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val info = AppUpdateChecker.checkForUpdate()
+        if (info != null) {
+            availableUpdate = info
+            showUpdateDialog = true
+            WuduNotificationHelper.showAppUpdateNotification(
+                context = context,
+                versionName = info.latestVersionName,
+                versionCode = info.latestVersionCode,
+                apkUrl = info.apkUrl,
+                releaseNotes = info.releaseNotes
+            )
+        }
+    }
+
     val performSignOut: () -> Unit = {
         justSignedOut = true
         sessionUnlocked = true
@@ -219,7 +243,8 @@ fun WuduCafeAppRoot(
         signOutUser(credentialManager, scope)
     }
 
-    if (currentUser != null) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (currentUser != null) {
         if (biometricEnabled && !sessionUnlocked) {
             BiometricLockScreen(
                 accountLabel = currentUser?.email ?: savedBioLabel,
@@ -381,6 +406,96 @@ fun WuduCafeAppRoot(
                 }
             }
         )
+        }
+
+        val pendingUpdate = availableUpdate
+        if (pendingUpdate != null && !showUpdateDialog) {
+            Surface(
+                onClick = { showUpdateDialog = true },
+                color = SageSuccess,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(999.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp, start = 16.dp, end = 16.dp)
+                    .testTag("update_chip_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Update New Version (v${pendingUpdate.latestVersionName})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        if (pendingUpdate != null && showUpdateDialog) {
+            AlertDialog(
+                onDismissRequest = { showUpdateDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = SageSuccess,
+                        modifier = Modifier.size(32.dp)
+                    )
+                },
+                title = {
+                    Text(stringResource(R.string.update_new_version_title))
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "A new improved version of Wudu Cafe (v${pendingUpdate.latestVersionName}) is available for Customers, Admins, and Riders.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (pendingUpdate.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = pendingUpdate.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Current version: v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            AppUpdateChecker.openApkUpdateDownload(context, pendingUpdate)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SageSuccess, contentColor = Color.White),
+                        modifier = Modifier.testTag("update_now_button")
+                    ) {
+                        Text("${stringResource(R.string.update_now_button)} (v${pendingUpdate.latestVersionName})")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showUpdateDialog = false },
+                        modifier = Modifier.testTag("update_later_button")
+                    ) {
+                        Text(stringResource(R.string.update_later_button))
+                    }
+                }
+            )
+        }
     }
 }
 

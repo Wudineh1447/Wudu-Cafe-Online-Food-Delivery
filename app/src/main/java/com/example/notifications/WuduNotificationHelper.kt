@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,11 +16,13 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.model.AppNotification
 import com.example.data.model.AppPortal
+import com.example.update.AppUpdateChecker
 
 object WuduNotificationHelper {
     const val CHANNEL_CUSTOMER = "wudu_customer_updates"
     const val CHANNEL_ADMIN = "wudu_admin_alerts"
     const val CHANNEL_RIDER = "wudu_rider_dispatch"
+    const val CHANNEL_APP_UPDATES = "wudu_app_updates"
 
     const val EXTRA_TARGET_PORTAL = "extra_target_portal"
     const val EXTRA_ORDER_ID = "extra_order_id"
@@ -48,6 +51,13 @@ object WuduNotificationHelper {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Instant pickup broadcasts and delivery assignments from Wudu Cafe."
+            },
+            NotificationChannel(
+                CHANNEL_APP_UPDATES,
+                "App Version Updates",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts when a new improved version of Wudu Cafe is ready to download."
             }
         )
         manager.createNotificationChannels(channels)
@@ -101,5 +111,46 @@ object WuduNotificationHelper {
 
         NotificationManagerCompat.from(context)
             .notify((portal.name + "_" + notification.id).hashCode(), builder.build())
+    }
+
+    fun showAppUpdateNotification(
+        context: Context,
+        versionName: String,
+        versionCode: Int,
+        apkUrl: String,
+        releaseNotes: String
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannels(context)
+
+        val downloadIntent = Intent(
+            Intent.ACTION_VIEW,
+            AppUpdateChecker.buildDownloadUri(apkUrl, versionCode)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            9000 + versionCode,
+            downloadIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val body = if (releaseNotes.isNotBlank()) {
+            "Wudu Cafe v$versionName is ready! $releaseNotes"
+        } else {
+            "A new improved version (v$versionName) of Wudu Cafe is ready. Tap to download and update."
+        }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_APP_UPDATES)
+            .setSmallIcon(R.drawable.ic_notification_coffee)
+            .setSubText("Wudu Cafe • Update")
+            .setContentTitle("Update New Version (v$versionName)")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        NotificationManagerCompat.from(context).notify(9000 + versionCode, builder.build())
     }
 }
