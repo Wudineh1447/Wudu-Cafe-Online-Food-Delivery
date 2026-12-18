@@ -1183,8 +1183,8 @@ function renderCartDrawer() {
     <div class="stack-list" style="margin-bottom:16px;">
       ${state.cart.map((item, idx) => `
         <div class="card" style="padding:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="min-width:0; flex:1 1 160px;">
               <strong>${esc(item.product.name)}</strong>
               ${item.notes ? `<div style="font-size:0.78rem; color:var(--text-muted)">Note: ${esc(item.notes)}</div>` : ""}
               <div style="font-size:0.84rem; color:var(--terracotta); font-weight:700;">${fmtEtb(item.product.priceEtb * item.quantity)}</div>
@@ -1199,8 +1199,8 @@ function renderCartDrawer() {
       `).join("")}
     </div>
 
-    <div style="display:flex; gap:8px; margin-bottom:12px;">
-      <input id="promoInput" type="text" placeholder="Promo code (e.g. WUDU10)" value="${esc(state.appliedPromo?.code || "")}" style="flex:1; padding:10px; border-radius:10px; border:1px solid var(--warm-border);" />
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+      <input id="promoInput" type="text" placeholder="Promo code (e.g. WUDU10)" value="${esc(state.appliedPromo?.code || "")}" style="flex:1 1 160px; min-width:0; padding:10px; border-radius:10px; border:1px solid var(--warm-border);" />
       <button type="button" id="applyPromoBtn" class="btn btn-secondary btn-sm">Apply</button>
     </div>
 
@@ -1224,8 +1224,8 @@ function renderCartDrawer() {
       <div class="field"><label>Sub-City</label><input id="coSubCity" required value="${esc(defaultAddr.subCity || "Bole")}" /></div>
       <div class="field"><label>Street Details</label><input id="coStreet" required placeholder="Building / Street / Floor" value="${esc(defaultAddr.streetDetails || "")}" /></div>
       <div class="field"><label>Landmark (Optional)</label><input id="coLandmark" value="${esc(defaultAddr.landmark || "")}" /></div>
-      <div style="margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span id="coGpsLabel" style="font-size:0.78rem; color:var(--text-muted);">📍 Pin: ${capturedLat.toFixed(4)}, ${capturedLng.toFixed(4)}</span>
+      <div style="margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <span id="coGpsLabel" style="font-size:0.78rem; color:var(--text-muted); min-width:0; flex:1 1 180px;">📍 Pin: ${capturedLat.toFixed(4)}, ${capturedLng.toFixed(4)}</span>
         <button type="button" id="coPinGpsBtn" class="btn btn-secondary btn-sm">Use My GPS</button>
       </div>
 
@@ -1495,11 +1495,11 @@ function renderOrdersView() {
     return `
       <article class="card" data-order-id="${esc(order.id)}">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
-          <div>
+          <div style="min-width:0; flex:1 1 180px;">
             <strong style="font-size:1.1rem;">${esc(order.orderNumber)}</strong>
             <span style="font-size:0.82rem; color:var(--text-muted); margin-left:8px;">${fmtDate(order.createdAt)}</span>
           </div>
-          <div style="display:flex; gap:6px; align-items:center;">
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
             <span class="status-badge status-${esc(order.paymentStatus)}">${esc(order.paymentMethod)} • ${esc(order.paymentStatus)}</span>
             <span class="status-badge status-${esc(order.status)}">${esc(order.status)}</span>
           </div>
@@ -1678,7 +1678,7 @@ function renderAccountView() {
       </div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <button type="button" class="btn btn-secondary btn-sm" id="accEditProfileBtn">Edit Profile</button>
-        ${!state.firebaseUser ? `<button type="button" class="btn btn-gold btn-sm" id="accConnectGoogleBtn">Connect Google for Live Sync &amp; Rider ID</button>` : ""}
+        ${!state.firebaseUser ? `<button type="button" class="btn btn-gold btn-sm btn-wrap" id="accConnectGoogleBtn">Connect Google for Live Sync &amp; Rider ID</button>` : ""}
         ${(state.isRider && !state.isAdmin) ? `<button type="button" class="btn btn-rider btn-sm" id="accSwitchRiderBtn">Switch to Rider Portal</button>` : ""}
         ${state.isAdmin ? `<button type="button" class="btn btn-admin btn-sm" id="accSwitchAdminBtn">Open Admin Dashboard</button>` : ""}
         <button type="button" class="btn btn-danger btn-sm" id="accSignOutBtn">Sign Out</button>
@@ -1692,8 +1692,8 @@ function renderAccountView() {
       </div>
       <div class="stack-list">
         ${state.addresses.length ? state.addresses.map((a) => `
-          <div class="card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
-            <div>
+          <div class="card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="min-width:0; flex:1 1 200px;">
               <strong>${esc(a.label)}</strong> • ${esc(a.subCity)}
               <div style="font-size:0.86rem; color:var(--text-muted);">${esc(a.streetDetails)} (${esc(a.phone)})</div>
             </div>
@@ -1886,12 +1886,12 @@ function openAuthModal(initialMode = "login", resumeCheckout = false) {
   let mode = initialMode;
   const renderForm = () => {
     openModal(mode === "signup" ? "Create Wudu Cafe Account" : "Sign In to Wudu Cafe", `
-      <div style="display:flex; gap:8px; margin-bottom:14px;">
-        <button type="button" id="tabAuthLogin" class="btn btn-sm ${mode === "login" ? "btn-primary" : "btn-secondary"}" style="flex:1;">Log In</button>
-        <button type="button" id="tabAuthSignup" class="btn btn-sm ${mode === "signup" ? "btn-primary" : "btn-secondary"}" style="flex:1;">Create Account</button>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        <button type="button" id="tabAuthLogin" class="btn btn-sm ${mode === "login" ? "btn-primary" : "btn-secondary"}" style="flex:1 1 120px;">Log In</button>
+        <button type="button" id="tabAuthSignup" class="btn btn-sm ${mode === "signup" ? "btn-primary" : "btn-secondary"}" style="flex:1 1 120px;">Create Account</button>
       </div>
 
-      <button type="button" id="modalGoogleBtn" class="btn btn-gold" style="width:100%; margin-bottom:12px;">
+      <button type="button" id="modalGoogleBtn" class="btn btn-gold btn-wrap" style="width:100%; margin-bottom:12px;">
         🌐 Continue with Google (Recommended • Live Kitchen Sync)
       </button>
       <div id="googleAuthHelpSlot"></div>
@@ -1984,18 +1984,18 @@ function renderAdminPortal() {
         <div class="kpi-card"><span>Customers</span><strong>${state.allUsers.length}</strong></div>
       </div>
       <div class="card" style="margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
-        <div>
-          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v1.1</span>)</strong>
+        <div style="min-width:0; flex:1 1 220px;">
+          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v1.2</span>)</strong>
           <div style="font-size:0.84rem; color:var(--text-muted);">Customers, Admins &amp; Riders on older APKs automatically receive an "Update New Version" alert when a newer APK is published.</div>
         </div>
-        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe.apk?v=2" download="WuduCafe.apk">⬇ Latest APK</a>
+        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe.apk?v=3" download="WuduCafe.apk">⬇ Latest APK</a>
       </div>
       <div class="card">
         <h3>Recent Orders</h3>
         <div class="stack-list" style="margin-top:12px;">
           ${state.allOrders.slice(0, 6).map((o) => `
-            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--warm-border); padding-bottom:8px;">
-              <div><strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${fmtEtb(o.totalEtb)})</div>
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--warm-border); padding-bottom:8px; align-items:center;">
+              <div style="min-width:0; flex:1 1 180px;"><strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${fmtEtb(o.totalEtb)})</div>
               <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
             </div>
           `).join("") || "<p>No orders yet.</p>"}
@@ -2011,8 +2011,8 @@ function renderAdminPortal() {
     content.innerHTML = `<div class="stack-list">
       ${state.allOrders.map((o) => `
         <div class="card">
-          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <div>
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:flex-start;">
+            <div style="min-width:0; flex:1 1 220px;">
               <strong>${esc(o.orderNumber)}</strong> • ${esc(o.customerName)} (${esc(o.customerPhone)})
               <div style="font-size:0.84rem; color:var(--text-muted);">${esc(o.deliverySubCity)} — ${esc(o.deliveryStreetDetails)}</div>
               <div style="font-size:0.8rem; margin-top:4px; color:${o.riderName ? "var(--rider-teal)" : "var(--text-muted)"}; font-weight:600;">
@@ -2022,7 +2022,7 @@ function renderAdminPortal() {
             <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center;">
-            <select data-admin-status="${esc(o.id)}" style="padding:8px; border-radius:8px; border:1px solid var(--warm-border);">
+            <select data-admin-status="${esc(o.id)}" style="padding:8px; border-radius:8px; border:1px solid var(--warm-border); min-width:150px; max-width:100%; flex:1 1 160px;">
               ${["PENDING","CONFIRMED","PREPARING","READY_FOR_PICKUP","OUT_FOR_DELIVERY","DELIVERED","CANCELLED"].map((st) =>
                 `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
               ).join("")}
@@ -2039,7 +2039,7 @@ function renderAdminPortal() {
               `).join("")}
             </select>
             <button type="button" class="btn btn-rider btn-sm" data-assign-specific="${esc(o.id)}">Assign &amp; Notify Rider</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-assign-riders="${esc(o.id)}">Broadcast to All Approved (${approvedRiders.length})</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-wrap" data-assign-riders="${esc(o.id)}">Broadcast to All Approved (${approvedRiders.length})</button>
           </div>
         </div>
       `).join("") || `<div class="empty-state">No orders found.</div>`}
@@ -2243,11 +2243,11 @@ function renderAdminPortal() {
     content.innerHTML = `<div class="stack-list">
       ${state.allPayments.map((p) => `
         <div class="card" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
-          <div>
+          <div style="min-width:0; flex:1 1 220px;">
             <strong>${esc(p.orderNumber)} • ${esc(p.method)}</strong> (${fmtEtb(p.amountEtb)})
             <div style="font-size:0.84rem; color:var(--text-muted);">Ref: <code>${esc(p.transactionRef)}</code> • Payer: ${esc(p.payerAccount)}</div>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
             <span class="status-badge status-${esc(p.status)}">${esc(p.status)}</span>
             ${p.status === "PENDING_VERIFICATION" ? `
               <button type="button" class="btn btn-success btn-sm" data-verify-pay="${esc(p.id)}" data-pay-ord="${esc(p.orderId)}">Verify</button>
@@ -2309,7 +2309,7 @@ function renderAdminPortal() {
             </div>
             <strong>${esc(p.name)}</strong>
             <div style="font-size:0.82rem; color:var(--text-muted);">${esc(p.categoryName)} • ${fmtEtb(p.priceEtb)}</div>
-            <div style="margin-top:10px; display:flex; gap:8px;">
+            <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px;">
               <button type="button" class="btn btn-danger btn-sm" data-del-prod="${esc(p.id)}">Delete</button>
             </div>
           </div>
@@ -2339,8 +2339,8 @@ function renderAdminPortal() {
         <div class="stack-list">
           ${state.allRiders.map((r) => `
             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 0; border-bottom:1px solid var(--warm-border); align-items:center;">
-              <div><strong>${esc(r.name)}</strong> (${esc(r.vehicleType)} • ${esc(r.plateNumber || "No plate")})<div style="font-size:0.78rem; color:var(--text-muted);">ID: ${esc(r.riderId)}</div></div>
-              <div style="display:flex; gap:8px; align-items:center;">
+              <div style="min-width:0; flex:1 1 220px;"><strong>${esc(r.name)}</strong> (${esc(r.vehicleType)} • ${esc(r.plateNumber || "No plate")})<div style="font-size:0.78rem; color:var(--text-muted);">ID: ${esc(r.riderId)}</div></div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
                 <span class="status-badge status-${r.approved ? "VERIFIED" : "REJECTED"}">${r.approved ? esc(r.dutyStatus) : "PAUSED"}</span>
                 <button type="button" class="btn btn-secondary btn-sm" data-toggle-rider="${esc(r.riderId)}" data-rider-approved="${r.approved ? "1" : "0"}">${r.approved ? "Pause" : "Approve"}</button>
               </div>
@@ -2354,7 +2354,7 @@ function renderAdminPortal() {
         <div class="stack-list" style="margin-top:10px;">
           ${state.allUsers.map((u) => `
             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 0; border-bottom:1px solid var(--warm-border); align-items:center;">
-              <div>
+              <div style="min-width:0; flex:1 1 220px;">
                 <strong>${esc(u.displayName)}</strong> (${esc(u.email || u.phone)})
                 <div style="font-size:0.78rem; color:var(--text-muted);">ID: <code>${esc(u.userId)}</code></div>
               </div>
@@ -2787,13 +2787,13 @@ function openNotificationsModal() {
     <div class="stack-list">
       ${state.notifications.length ? state.notifications.map((n) => `
         <div class="card" style="padding:12px; border-left:4px solid ${n.targetPortal === "RIDER" ? "var(--rider-teal)" : "var(--terracotta)"}; opacity:${n.read ? "0.78" : "1"};">
-          <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
-            <strong>${esc(n.title)}</strong>
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+            <strong style="min-width:0; flex:1 1 180px;">${esc(n.title)}</strong>
             ${!n.read ? `<span class="status-badge status-READY_FOR_PICKUP">NEW</span>` : ""}
           </div>
           <p style="margin:4px 0 8px; font-size:0.86rem; color:var(--text-muted);">${esc(n.message)}</p>
           ${n.targetPortal === "RIDER" && state.isRider ? `
-            <button type="button" class="btn btn-rider btn-sm" data-open-rider-notif="${esc(n.id)}">🚴 Open Rider Portal &amp; Accept</button>
+            <button type="button" class="btn btn-rider btn-sm btn-wrap" data-open-rider-notif="${esc(n.id)}">🚴 Open Rider Portal &amp; Accept</button>
           ` : ""}
         </div>
       `).join("") : `<div class="empty-state">No notifications yet.</div>`}
@@ -2947,8 +2947,8 @@ if (footerApkBtn) footerApkBtn.onclick = notifyApkDownload;
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    const vCode = Number(data.latestVersionCode || 2);
-    const vName = String(data.latestVersionName || "1.1");
+    const vCode = Number(data.latestVersionCode || 3);
+    const vName = String(data.latestVersionName || "1.2");
     const freshHref = `WuduCafe.apk?v=${vCode}`;
     if (downloadApkBannerBtn) downloadApkBannerBtn.href = freshHref;
     if (footerApkBtn) {

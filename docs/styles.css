@@ -65,6 +65,11 @@ h1, h2, h3, h4 {
   margin: 0;
   font-family: 'Playfair Display', Georgia, serif;
   color: var(--espresso-deep);
+  overflow-wrap: break-word;
+}
+
+p, span, strong, small, label, code {
+  overflow-wrap: break-word;
 }
 
 button, input, select, textarea {
@@ -92,6 +97,7 @@ button {
   margin: 0 auto;
   padding: 8px 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -100,14 +106,16 @@ button {
   border: none;
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.85);
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  width: 2.1rem;
+  height: 2.1rem;
+  min-width: 34px;
+  min-height: 34px;
   border-radius: 50%;
   font-size: 0.95rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: background 0.18s ease, color 0.18s ease;
 }
 
@@ -128,6 +136,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
 }
 
@@ -154,7 +163,7 @@ button {
 }
 
 .app-banner-copy {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 
@@ -164,9 +173,7 @@ button {
   font-weight: 700;
   color: #ffffff;
   line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .app-banner-stars {
@@ -175,9 +182,7 @@ button {
   letter-spacing: 0.5px;
   line-height: 1.3;
   margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .app-banner-stars span {
@@ -192,8 +197,8 @@ button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 9px 15px;
-  min-height: 38px;
+  padding: 0.55rem 0.95rem;
+  min-height: 2.4rem;
   border-radius: 10px;
   background: #1B8A4B;
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -202,6 +207,7 @@ button {
   font-size: 0.85rem;
   font-weight: 800;
   white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   transition: background 0.18s ease, transform 0.15s ease;
 }
@@ -348,16 +354,19 @@ button {
 .pill-btn, .icon-pill-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   border-radius: 999px;
-  padding: 9px 15px;
-  min-height: 42px;
+  padding: 0.5rem 0.95rem;
+  min-height: 2.6rem;
   font-size: 0.86rem;
   font-weight: 700;
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
   max-width: 100%;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.2s, transform 0.15s;
 }
 
@@ -422,11 +431,13 @@ button {
   color: #F3EAE0;
   font-size: 0.86rem;
   font-weight: 600;
-  padding: 7px 14px;
+  padding: 0.45rem 0.9rem;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .subnav-tab:hover {
@@ -464,8 +475,10 @@ button {
   background: rgba(255, 255, 255, 0.08);
   color: #FFF7EE;
   font-size: 0.76rem;
-  padding: 4px 10px;
+  padding: 0.28rem 0.65rem;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .chip-link:hover, .chip-link.active {
@@ -589,12 +602,16 @@ button {
   z-index: 2;
   background: rgba(15, 8, 5, 0.78);
   backdrop-filter: blur(6px);
-  border-radius: 999px;
-  padding: 7px 14px;
+  border-radius: 18px;
+  padding: 0.45rem 0.9rem;
   font-size: 0.8rem;
   color: var(--honey-soft);
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+  max-width: 100%;
+  text-align: center;
 }
 
 .auth-domain-box {
@@ -614,13 +631,27 @@ button {
   justify-content: center;
   gap: 6px;
   border-radius: 12px;
-  padding: 11px 18px;
-  min-height: 44px;
+  padding: 0.65rem 1.15rem;
+  min-height: 2.75rem;
   font-size: 0.9rem;
   font-weight: 700;
+  line-height: 1.25;
   border: none;
   text-decoration: none;
+  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  max-width: 100%;
   transition: transform 0.12s, background 0.18s, opacity 0.18s;
+}
+
+.btn.btn-wrap,
+.btn[style*="width:100%"] {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .btn:active {
@@ -628,8 +659,8 @@ button {
 }
 
 .btn-sm {
-  min-height: 36px;
-  padding: 7px 13px;
+  min-height: 2.3rem;
+  padding: 0.45rem 0.85rem;
   font-size: 0.82rem;
 }
 
@@ -705,8 +736,16 @@ button {
   border-radius: var(--radius-md);
   padding: 12px 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.promo-card > div {
+  min-width: 0;
+  flex: 1 1 160px;
 }
 
 .promo-card strong {
@@ -727,10 +766,17 @@ button {
 
 .section-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 14px;
+}
+
+.section-header h2,
+.section-header h3 {
+  min-width: 0;
+  flex: 1 1 180px;
 }
 
 .section-header h2 {
@@ -742,8 +788,10 @@ button {
   font-weight: 700;
   color: var(--terracotta);
   background: var(--terracotta-soft);
-  padding: 4px 12px;
+  padding: 0.25rem 0.75rem;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Featured Row */
@@ -765,10 +813,12 @@ button {
   border: 1px solid var(--warm-border);
   background: #fff;
   color: var(--text-main);
-  padding: 8px 16px;
+  padding: 0.5rem 1rem;
   border-radius: 999px;
   font-size: 0.86rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cat-chip.active {
@@ -883,7 +933,8 @@ button {
   font-size: 0.78rem;
   color: var(--text-muted);
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   align-items: center;
 }
 
@@ -901,6 +952,7 @@ button {
   margin-top: auto;
   padding-top: 8px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -910,6 +962,7 @@ button {
   font-size: 1.08rem;
   font-weight: 800;
   color: var(--terracotta);
+  white-space: nowrap;
 }
 
 .qty-stepper {
@@ -919,20 +972,21 @@ button {
   border: 1px solid var(--warm-border);
   border-radius: 999px;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .qty-stepper button {
   border: none;
   background: transparent;
-  width: 32px;
-  height: 32px;
+  min-width: 2.2rem;
+  min-height: 2.2rem;
   font-weight: 800;
   font-size: 1rem;
   color: var(--espresso-deep);
 }
 
 .qty-stepper span {
-  min-width: 24px;
+  min-width: 1.6rem;
   text-align: center;
   font-weight: 700;
   font-size: 0.88rem;
@@ -946,7 +1000,7 @@ button {
   padding: 18px;
   box-shadow: var(--shadow-sm);
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .stack-list {
@@ -958,20 +1012,23 @@ button {
 /* Timeline Stepper */
 .timeline {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
   margin: 14px 0;
 }
 
 .timeline-step {
   text-align: center;
-  padding: 7px 4px;
+  padding: 0.45rem 0.35rem;
   border-radius: 10px;
   font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1.25;
   background: var(--cream-surface);
   color: var(--text-muted);
   border: 1px solid var(--warm-border);
+  overflow-wrap: break-word;
+  word-break: keep-all;
 }
 
 .timeline-step.done {
@@ -990,10 +1047,13 @@ button {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: 0.25rem 0.65rem;
   border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .status-PENDING { background: #FFF3CD; color: #7C5200; }
@@ -1052,10 +1112,12 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
-  padding: 8px 14px;
+  padding: 0.5rem 0.9rem;
   border-radius: 999px;
   font-size: 0.84rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pill-tab.active {
@@ -1232,11 +1294,12 @@ button {
   border-radius: 16px;
   background: var(--espresso-deep);
   color: #fff;
-  padding: 13px 16px;
+  padding: 0.8rem 1rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   box-shadow: var(--shadow-md);
   font-size: 0.92rem;
 }
@@ -1270,11 +1333,13 @@ button {
 }
 
 .pay-tag {
-  padding: 4px 10px;
+  padding: 0.25rem 0.65rem;
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 700;
   color: #fff;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pay-tag.telebirr { background: var(--telebirr); }
@@ -1331,7 +1396,9 @@ button {
 
 .summary-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 4px 12px;
   margin-bottom: 6px;
   font-size: 0.92rem;
 }
@@ -1584,13 +1651,14 @@ button {
   }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 480px) {
   .timeline {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hero-cta-row .btn {
     width: 100%;
+    white-space: normal;
   }
 
   .product-footer {

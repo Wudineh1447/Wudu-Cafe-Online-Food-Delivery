@@ -9,7 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -180,18 +183,18 @@ fun CustomerMenuScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(190.dp)
+                        .heightIn(min = 190.dp)
                         .clip(RoundedCornerShape(24.dp))
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_hero_cafe_1796496072214),
                         contentDescription = "Wudu Cafe Specialty Coffee",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.matchParentSize()
                     )
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .matchParentSize()
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
@@ -203,9 +206,9 @@ fun CustomerMenuScreen(
                     )
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .padding(20.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         val activePromo = promotions.firstOrNull { it.active }
                         Surface(
@@ -217,10 +220,12 @@ fun CustomerMenuScreen(
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = "Wudu Cafe Kitchen",
                                 style = MaterialTheme.typography.headlineMedium,
@@ -371,12 +376,15 @@ fun CustomerMenuScreen(
                             Text(
                                 text = "Best Sellers & Top Rated",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             Text(
                                 text = "Popular picks",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -524,11 +532,14 @@ fun CustomerMenuScreen(
                     .testTag("floating_cart_bar")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    ) {
                         Surface(
                             color = TerracottaPrimary,
                             shape = CircleShape
@@ -537,6 +548,8 @@ fun CustomerMenuScreen(
                                 text = "$totalQty",
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -544,14 +557,18 @@ fun CustomerMenuScreen(
                         Text(
                             text = "View Bag & Checkout",
                             color = Color.White,
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = formatEtb(subtotal),
                         color = SaffronGold,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -675,6 +692,7 @@ private fun FeaturedShowcaseCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MenuProductCard(
     product: MenuProduct,
@@ -685,6 +703,8 @@ private fun MenuProductCard(
     onAddQuick: () -> Unit,
     onDecrementQuick: () -> Unit
 ) {
+    val fontScale = LocalConfiguration.current.fontScale
+    val thumbSize = if (fontScale >= 1.3f) 92.dp else 104.dp
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(20.dp),
@@ -700,7 +720,7 @@ private fun MenuProductCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(thumbSize)
                     .clip(RoundedCornerShape(16.dp))
             ) {
                 ProductFoodImage(
@@ -732,34 +752,44 @@ private fun MenuProductCard(
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = product.categoryName,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
-                    Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = SaffronGold,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "${product.ratingAvg} (${product.ratingCount})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = SaffronGold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${product.ratingAvg} (${product.ratingCount})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = product.name,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
@@ -771,17 +801,19 @@ private fun MenuProductCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
+                    Column(modifier = Modifier.align(Alignment.CenterVertically)) {
                         Text(
                             text = formatEtb(product.priceEtb),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -794,7 +826,9 @@ private fun MenuProductCard(
                             Text(
                                 text = "Fresh • ${product.prepTimeMinutes} min",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SageSuccess
+                                color = SageSuccess,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -808,7 +842,7 @@ private fun MenuProductCard(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Add")
+                            Text("Add", maxLines = 1, softWrap = false)
                         }
                     } else {
                         Surface(
@@ -1010,35 +1044,70 @@ private fun ProductDetailSheet(
             }
 
             val lineTotal = product.priceEtb * quantity
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { onAddToBag(quantity, combinedNotes) },
-                    enabled = product.active,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                        .testTag("confirm_add_detail_button")
+            val stackDetailButtons = LocalConfiguration.current.fontScale >= 1.15f
+            if (stackDetailButtons) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add to Cart")
+                    OutlinedButton(
+                        onClick = { onAddToBag(quantity, combinedNotes) },
+                        enabled = product.active,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("confirm_add_detail_button")
+                    ) {
+                        Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add to Cart", maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = { onBuyNow(quantity, combinedNotes) },
+                        enabled = product.active,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("buy_now_detail_button")
+                    ) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Buy Now • ${formatEtb(lineTotal)}", maxLines = 1, softWrap = false)
+                    }
                 }
-                Button(
-                    onClick = { onBuyNow(quantity, combinedNotes) },
-                    enabled = product.active,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                        .testTag("buy_now_detail_button")
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Buy Now • ${formatEtb(lineTotal)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    OutlinedButton(
+                        onClick = { onAddToBag(quantity, combinedNotes) },
+                        enabled = product.active,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .testTag("confirm_add_detail_button")
+                    ) {
+                        Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add to Cart", maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = { onBuyNow(quantity, combinedNotes) },
+                        enabled = product.active,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .testTag("buy_now_detail_button")
+                    ) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Buy Now • ${formatEtb(lineTotal)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1208,14 +1277,14 @@ fun CheckoutBottomSheet(
                 )
                 if (appliedPromo != null) {
                     OutlinedButton(onClick = onRemovePromo) {
-                        Text("Remove")
+                        Text("Remove", maxLines = 1, softWrap = false)
                     }
                 } else {
                     Button(
                         onClick = { onApplyPromo(promoInput) },
                         enabled = promoInput.isNotBlank()
                     ) {
-                        Text("Apply")
+                        Text("Apply", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -1248,41 +1317,82 @@ fun CheckoutBottomSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = customerName,
-                    onValueChange = { customerName = it },
-                    label = { Text("Full Name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = customerPhone,
-                    onValueChange = { customerPhone = it },
-                    label = { Text("Phone *") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = subCity,
-                    onValueChange = { subCity = it },
-                    label = { Text("Sub-City *") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = addressLabel,
-                    onValueChange = { addressLabel = it },
-                    label = { Text("Label") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.8f)
-                )
+            val checkoutFontScale = LocalConfiguration.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackFields = checkoutFontScale >= 1.1f || maxWidth < 400.dp
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (stackFields) {
+                        OutlinedTextField(
+                            value = customerName,
+                            onValueChange = { customerName = it },
+                            label = { Text("Full Name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = customerPhone,
+                            onValueChange = { customerPhone = it },
+                            label = { Text("Phone *") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = subCity,
+                            onValueChange = { subCity = it },
+                            label = { Text("Sub-City *") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = addressLabel,
+                            onValueChange = { addressLabel = it },
+                            label = { Text("Label") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = customerName,
+                                onValueChange = { customerName = it },
+                                label = { Text("Full Name") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = customerPhone,
+                                onValueChange = { customerPhone = it },
+                                label = { Text("Phone *") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = subCity,
+                                onValueChange = { subCity = it },
+                                label = { Text("Sub-City *") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = addressLabel,
+                                onValueChange = { addressLabel = it },
+                                label = { Text("Label") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(0.8f)
+                            )
+                        }
+                    }
+                }
             }
             OutlinedTextField(
                 value = streetDetails,
@@ -1375,7 +1485,9 @@ fun CheckoutBottomSheet(
                                 text = method.displayName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1499,17 +1611,24 @@ private fun SummaryRow(
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
     bold: Boolean = false
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             text = label,
             style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f).padding(end = 12.dp)
         )
         Text(
             text = value,
             style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
             color = valueColor,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -1595,6 +1714,7 @@ fun CustomerOrdersScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomerOrderCard(
     order: Order,
@@ -1619,12 +1739,12 @@ private fun CustomerOrderCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(end = 8.dp).align(Alignment.CenterVertically)) {
                     Text(
                         text = order.orderNumber,
                         style = MaterialTheme.typography.titleLarge,
@@ -1643,7 +1763,9 @@ private fun CustomerOrderCard(
                             text = order.estimatedDeliveryLabel(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1670,19 +1792,23 @@ private fun CustomerOrderCard(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PaymentBadge(
                     method = order.parsedPaymentMethod(),
-                    status = order.parsedPaymentStatus()
+                    status = order.parsedPaymentStatus(),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                TextButton(onClick = onViewReceipt) {
+                TextButton(
+                    onClick = onViewReceipt,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
                     Icon(Icons.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Receipt")
+                    Text("Receipt", maxLines = 1, softWrap = false)
                 }
             }
 
@@ -1694,12 +1820,15 @@ private fun CustomerOrderCard(
                     ) {
                         Text(
                             text = "${item.quantity}x ${item.productName}",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
                         )
                         Text(
                             text = formatEtb(item.lineTotalEtb),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1766,45 +1895,52 @@ private fun CustomerOrderCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Total: ${formatEtb(order.totalEtb)}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
                     if (status == OrderStatus.PENDING) {
                         OutlinedButton(
                             onClick = onCancel,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                         ) {
-                            Text("Cancel")
+                            Text("Cancel", maxLines = 1, softWrap = false)
                         }
                     }
                     if (status == OrderStatus.DELIVERED || status == OrderStatus.CANCELLED) {
                         OutlinedButton(onClick = onReorder) {
                             Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Order Again")
+                            Text("Order Again", maxLines = 1, softWrap = false)
                         }
                     }
                     if (status == OrderStatus.DELIVERED && !order.reviewed) {
                         Button(onClick = onReviewClick) {
                             Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Rate")
+                            Text("Rate", maxLines = 1, softWrap = false)
                         }
                     }
                     if (order.reviewed) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Verified, contentDescription = null, tint = SageSuccess, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Reviewed", color = SageSuccess, style = MaterialTheme.typography.labelMedium)
+                            Text("Reviewed", color = SageSuccess, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1912,6 +2048,7 @@ private fun ReviewOrderDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomerAccountScreen(
     userProfile: UserProfile?,
@@ -2030,7 +2167,11 @@ fun CustomerAccountScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text(if (copiedAccountId) "Copied" else "Copy ID")
+                                        Text(
+                                            text = if (copiedAccountId) "Copied" else "Copy ID",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                                 Text(
@@ -2062,7 +2203,11 @@ fun CustomerAccountScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         if (isAdmin && isPortalSwitcherVisible) {
                             Button(
                                 onClick = onOpenPortalSwitcher,
@@ -2074,7 +2219,7 @@ fun CustomerAccountScreen(
                             ) {
                                 Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Switch Portal")
+                                Text("Switch Portal", maxLines = 1, softWrap = false)
                             }
                         } else if (isRiderUnlocked) {
                             Button(
@@ -2087,7 +2232,7 @@ fun CustomerAccountScreen(
                             ) {
                                 Icon(Icons.Rounded.DeliveryDining, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Switch to Rider Portal")
+                                Text("Switch to Rider Portal", maxLines = 1, softWrap = false)
                             }
                         }
                         OutlinedButton(
@@ -2101,7 +2246,7 @@ fun CustomerAccountScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Sign Out")
+                            Text("Sign Out", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -2227,7 +2372,7 @@ fun CustomerAccountScreen(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Add")
+                                Text("Add", maxLines = 1, softWrap = false)
                             }
                         }
                         IconButton(
@@ -2253,27 +2398,53 @@ fun CustomerAccountScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Profile & Phone", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = editName,
-                            onValueChange = { editName = it },
-                            label = { Text("Name") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = editPhone,
-                            onValueChange = { editPhone = it },
-                            label = { Text("Phone") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val stackProfileFields = configuration.fontScale >= 1.1f || maxWidth < 420.dp
+                        if (stackProfileFields) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(
+                                    value = editName,
+                                    onValueChange = { editName = it },
+                                    label = { Text("Name") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = editPhone,
+                                    onValueChange = { editPhone = it },
+                                    label = { Text("Phone") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(
+                                    value = editName,
+                                    onValueChange = { editName = it },
+                                    label = { Text("Name") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = editPhone,
+                                    onValueChange = { editPhone = it },
+                                    label = { Text("Phone") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                     Button(
                         onClick = { onUpdateProfile(editName, editPhone) },
                         enabled = editName.isNotBlank()
                     ) {
-                        Text("Save Contact Info")
+                        Text("Save Contact Info", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -2281,16 +2452,23 @@ fun CustomerAccountScreen(
 
         // Delivery Addresses
         item {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("Saved Delivery Addresses", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { showAddAddressDialog = true }) {
+                Text(
+                    text = "Saved Delivery Addresses",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+                TextButton(
+                    onClick = { showAddAddressDialog = true },
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Address")
+                    Text("Add Address", maxLines = 1, softWrap = false)
                 }
             }
         }

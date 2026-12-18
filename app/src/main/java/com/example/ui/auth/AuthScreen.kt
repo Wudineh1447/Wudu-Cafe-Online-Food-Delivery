@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -385,7 +387,9 @@ fun AuthScreen(
                         Text(
                             text = "Home",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -414,7 +418,9 @@ fun AuthScreen(
                             text = "Login",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -746,21 +752,27 @@ fun AuthScreen(
 
                 Spacer(Modifier.height(18.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = if (isSignUpMode) "Already have an account? " else "Don't have an account? ",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AuthMutedText
+                        color = AuthMutedText,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                     Text(
                         text = if (isSignUpMode) "Log In" else "Sign Up",
                         style = MaterialTheme.typography.bodyMedium,
                         color = AuthTealText,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
+                            .align(Alignment.CenterVertically)
                             .clickable {
                                 isSignUpMode = !isSignUpMode
                                 errorMessage = null

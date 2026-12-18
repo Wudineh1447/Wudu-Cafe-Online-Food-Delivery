@@ -72,19 +72,19 @@ fun wuduTypography(useSystemFont: Boolean = true): Typography {
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
-            lineHeight = 18.sp
+            lineHeight = 20.sp
         ),
         labelMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            lineHeight = 16.sp
+            lineHeight = 18.sp
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 11.sp,
-            lineHeight = 14.sp
+            lineHeight = 16.sp
         )
     )
 }

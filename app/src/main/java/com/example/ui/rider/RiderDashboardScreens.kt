@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -223,13 +225,17 @@ fun RiderDashboardScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         RiderDutyStatus.entries.forEach { duty ->
                             val selected = riderProfile.parsedDuty() == duty
                             FilterChip(
                                 selected = selected,
                                 onClick = { onToggleDuty(duty) },
-                                label = { Text(duty.label) },
+                                label = { Text(duty.label, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Color.White,
                                     selectedLabelColor = RiderTeal,
@@ -355,16 +361,17 @@ private fun RiderOrderCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column {
+                Column(modifier = Modifier.padding(end = 8.dp).align(Alignment.CenterVertically)) {
                     Text(order.orderNumber, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(order.estimatedDeliveryLabel(), style = MaterialTheme.typography.labelSmall, color = RiderTeal, fontWeight = FontWeight.SemiBold)
                 }
-                OrderStatusBadge(status)
+                OrderStatusBadge(status, modifier = Modifier.align(Alignment.CenterVertically))
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -405,9 +412,11 @@ private fun RiderOrderCard(
                 style = MaterialTheme.typography.labelLarge
             )
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = {
@@ -417,13 +426,12 @@ private fun RiderOrderCard(
                     enabled = order.customerPhone.isNotBlank(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("rider_call_${order.id}")
                 ) {
                     Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Call")
+                    Text("Call", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(
                     onClick = {
@@ -436,13 +444,12 @@ private fun RiderOrderCard(
                     },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("rider_nav_${order.id}")
                 ) {
                     Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Google Maps")
+                    Text("Google Maps", maxLines = 1, softWrap = false)
                 }
             }
 

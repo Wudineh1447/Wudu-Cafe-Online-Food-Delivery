@@ -81,6 +81,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
@@ -435,7 +436,9 @@ fun WuduCafeAppRoot(
                     Text(
                         text = "Update New Version (v${pendingUpdate.latestVersionName})",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -891,14 +894,18 @@ fun WuduCafeConnectedHost(
                             Text(
                                 text = "Wudu Cafe",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (canSwitchPortals) {
                                 Text(
                                     text = "${activePortal.label} Portal",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = portalAccent,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -907,7 +914,7 @@ fun WuduCafeConnectedHost(
                         if (canSwitchPortals) {
                             val pillLabel = when {
                                 isAdmin -> activePortal.label
-                                activePortal == AppPortal.CUSTOMER -> "Switch to Rider"
+                                activePortal == AppPortal.CUSTOMER -> "Rider"
                                 else -> "Customer"
                             }
                             Surface(
@@ -944,7 +951,9 @@ fun WuduCafeConnectedHost(
                                         text = pillLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = portalAccent,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -986,7 +995,7 @@ fun WuduCafeConnectedHost(
                                         Icon(tab.icon, contentDescription = tab.label)
                                     }
                                 },
-                                label = { Text(tab.label) }
+                                label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }

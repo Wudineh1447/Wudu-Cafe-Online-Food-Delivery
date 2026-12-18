@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -257,12 +260,16 @@ fun LocalCustomerSessionHost(
                             Text(
                                 text = "Wudu Cafe",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = if (isGuestMode) "Menu Preview" else "${userProfile.displayName} • ${userProfile.phone}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     },
@@ -292,7 +299,7 @@ fun LocalCustomerSessionHost(
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Log In")
+                                Text("Log In", maxLines = 1, softWrap = false)
                             }
                         } else {
                             IconButton(
@@ -325,7 +332,7 @@ fun LocalCustomerSessionHost(
                                         Icon(tab.icon, contentDescription = tab.label)
                                     }
                                 },
-                                label = { Text(tab.label) }
+                                label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -611,7 +618,8 @@ fun LocalCustomerSessionHost(
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = {
                             showCreateAccountOrderDialog = false
@@ -619,13 +627,13 @@ fun LocalCustomerSessionHost(
                         },
                         modifier = Modifier.testTag("guest_prompt_login_button")
                     ) {
-                        Text("Log In")
+                        Text("Log In", maxLines = 1, softWrap = false)
                     }
                     TextButton(
                         onClick = { showCreateAccountOrderDialog = false },
                         modifier = Modifier.testTag("guest_prompt_cancel_button")
                     ) {
-                        Text("Cancel")
+                        Text("Cancel", maxLines = 1, softWrap = false)
                     }
                 }
             }
