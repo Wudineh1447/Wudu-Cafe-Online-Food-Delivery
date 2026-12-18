@@ -44,8 +44,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
@@ -111,6 +109,7 @@ import com.example.data.model.Review
 import com.example.data.model.UserProfile
 import com.example.data.model.WishlistItem
 import com.example.ui.auth.BiometricAvailability
+import com.example.ui.components.AppUpdateBannerCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InteractiveDeliveryMapCard
 import com.example.ui.components.OrderStatusBadge
@@ -118,11 +117,14 @@ import com.example.ui.components.OrderTimelineStepper
 import com.example.ui.components.PaymentBadge
 import com.example.ui.components.PaymentMethodIcon
 import com.example.ui.components.ProductFoodImage
+import com.example.ui.components.SecurityDisplayAndUpdateSettingsCard
 import com.example.ui.components.fetchCurrentDeviceLocation
 import com.example.ui.components.formatEtb
 import com.example.ui.components.guessSubCityCoords
 import com.example.ui.components.hasLocationPermission
 import com.example.ui.state.UiState
+import com.example.update.AppUpdateCheckState
+import com.example.update.AppUpdateInfo
 import com.example.ui.theme.CbeBirrAmber
 import com.example.ui.theme.CbePurple
 import com.example.ui.theme.EspressoDark
@@ -2064,8 +2066,11 @@ fun CustomerAccountScreen(
     biometricEnabled: Boolean = false,
     biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
     useSystemFont: Boolean = true,
+    updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     onToggleBiometric: (Boolean) -> Unit = {},
     onToggleSystemFont: (Boolean) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onSwitchToRider: () -> Unit = {},
     onConnectGoogleAccount: (() -> Unit)? = null,
     onSaveAddress: (String, String, String, String, String, Boolean, Double, Double, () -> Unit) -> Unit,
@@ -2078,7 +2083,6 @@ fun CustomerAccountScreen(
     onSignOut: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
-    val fontScalePercent = (configuration.fontScale * 100f).roundToInt()
     val clipboard = LocalClipboardManager.current
 
     var showAddAddressDialog by remember { mutableStateOf(false) }
@@ -2253,79 +2257,30 @@ fun CustomerAccountScreen(
             }
         }
 
-        // Security & Display Settings
-        item {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Security & Display Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("Fingerprint & Face Sign-In", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = when (biometricAvailability) {
-                                        BiometricAvailability.AVAILABLE -> "Optional biometric lock & quick unlock"
-                                        BiometricAvailability.NONE_ENROLLED -> "Enroll Fingerprint/Face in Phone Settings first"
-                                        BiometricAvailability.UNAVAILABLE -> "Biometric hardware unavailable on device"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = biometricEnabled,
-                            onCheckedChange = onToggleBiometric,
-                            enabled = biometricAvailability == BiometricAvailability.AVAILABLE || biometricEnabled,
-                            modifier = Modifier.testTag("settings_biometric_switch")
-                        )
-                    }
-
-                    HorizontalDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("Phone Font Style & Size", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = "Automatically follows system font & scale ($fontScalePercent%)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = useSystemFont,
-                            onCheckedChange = onToggleSystemFont,
-                            modifier = Modifier.testTag("settings_system_font_switch")
-                        )
-                    }
-                }
+        if (updateCheckState is AppUpdateCheckState.UpdateAvailable) {
+            item {
+                AppUpdateBannerCard(
+                    updateInfo = updateCheckState.info,
+                    portalName = "Customer",
+                    onUpdateClick = { onDownloadUpdate(updateCheckState.info, false) }
+                )
             }
+        }
+
+        // Security, Display & App Updates Settings
+        item {
+            SecurityDisplayAndUpdateSettingsCard(
+                title = "Customer Settings • Security, Font & Updates",
+                portalLabel = "Customer Portal",
+                biometricEnabled = biometricEnabled,
+                biometricAvailability = biometricAvailability,
+                useSystemFont = useSystemFont,
+                updateCheckState = updateCheckState,
+                onToggleBiometric = onToggleBiometric,
+                onToggleSystemFont = onToggleSystemFont,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate
+            )
         }
 
         // Saved Wishlist

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,14 +33,17 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,10 +63,13 @@ import com.example.data.model.DeliveryPersonnel
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
 import com.example.data.model.RiderDutyStatus
+import com.example.ui.auth.BiometricAvailability
+import com.example.ui.components.AppUpdateBannerCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InteractiveDeliveryMapCard
 import com.example.ui.components.OrderStatusBadge
 import com.example.ui.components.PaymentBadge
+import com.example.ui.components.SecurityDisplayAndUpdateSettingsCard
 import com.example.ui.components.fetchCurrentDeviceLocation
 import com.example.ui.components.formatEtb
 import com.example.ui.components.guessSubCityCoords
@@ -71,12 +78,23 @@ import com.example.ui.components.openGoogleMapsDirections
 import com.example.ui.state.UiState
 import com.example.ui.theme.RiderTeal
 import com.example.ui.theme.SageSuccess
+import com.example.update.AppUpdateCheckState
+import com.example.update.AppUpdateInfo
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RiderDashboardScreen(
     riderProfile: DeliveryPersonnel?,
     availablePickupsState: UiState<List<Order>>,
     assignedOrdersState: UiState<List<Order>>,
+    biometricEnabled: Boolean = false,
+    biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    useSystemFont: Boolean = true,
+    updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onToggleSystemFont: (Boolean) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onToggleDuty: (RiderDutyStatus) -> Unit,
     onPickUpOrder: (Order, Double, Double) -> Unit,
     onUpdateLiveLocation: (Order, Double, Double) -> Unit,
@@ -84,6 +102,7 @@ fun RiderDashboardScreen(
     onSignOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var showRiderSettingsSheet by remember { mutableStateOf(false) }
 
     if (riderProfile == null) {
         Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -213,6 +232,16 @@ fun RiderDashboardScreen(
                                 }
                             }
                             IconButton(
+                                onClick = { showRiderSettingsSheet = true },
+                                modifier = Modifier.testTag("rider_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Rider Settings",
+                                    tint = Color.White
+                                )
+                            }
+                            IconButton(
                                 onClick = onSignOut,
                                 modifier = Modifier.testTag("rider_sign_out_button")
                             ) {
@@ -249,6 +278,16 @@ fun RiderDashboardScreen(
                         Text(msg, style = MaterialTheme.typography.labelSmall, color = Color.White)
                     }
                 }
+            }
+        }
+
+        if (updateCheckState is AppUpdateCheckState.UpdateAvailable) {
+            item {
+                AppUpdateBannerCard(
+                    updateInfo = updateCheckState.info,
+                    portalName = "Rider",
+                    onUpdateClick = { onDownloadUpdate(updateCheckState.info, false) }
+                )
             }
         }
 
@@ -331,6 +370,46 @@ fun RiderDashboardScreen(
                         OrderStatusBadge(OrderStatus.DELIVERED)
                     }
                 }
+            }
+        }
+        // Rider Settings (Fingerprint, Font Size & App Updates)
+        item {
+            SecurityDisplayAndUpdateSettingsCard(
+                title = "Rider Settings • Security, Font & Updates",
+                portalLabel = "Rider Portal",
+                biometricEnabled = biometricEnabled,
+                biometricAvailability = biometricAvailability,
+                useSystemFont = useSystemFont,
+                updateCheckState = updateCheckState,
+                onToggleBiometric = onToggleBiometric,
+                onToggleSystemFont = onToggleSystemFont,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate
+            )
+        }
+    }
+
+    if (showRiderSettingsSheet) {
+        ModalBottomSheet(onDismissRequest = { showRiderSettingsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(bottom = 16.dp)
+            ) {
+                SecurityDisplayAndUpdateSettingsCard(
+                    title = "Rider Settings • Security, Font & Updates",
+                    portalLabel = "Rider Portal",
+                    biometricEnabled = biometricEnabled,
+                    biometricAvailability = biometricAvailability,
+                    useSystemFont = useSystemFont,
+                    updateCheckState = updateCheckState,
+                    onToggleBiometric = onToggleBiometric,
+                    onToggleSystemFont = onToggleSystemFont,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadUpdate = onDownloadUpdate
+                )
             }
         }
     }

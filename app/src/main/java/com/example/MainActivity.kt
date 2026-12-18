@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -68,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +89,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -125,6 +132,7 @@ import com.example.ui.theme.RiderTeal
 import com.example.ui.theme.SageSuccess
 import com.example.ui.theme.TerracottaPrimary
 import com.example.ui.theme.WuduCafeTheme
+import com.example.update.AppUpdateCheckState
 import com.example.update.AppUpdateChecker
 import com.example.update.AppUpdateInfo
 import com.google.firebase.Firebase
@@ -132,6 +140,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private var launchedTargetPortal by mutableStateOf<AppPortal?>(null)
@@ -216,22 +225,61 @@ fun WuduCafeAppRoot(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var updateCheckState by remember { mutableStateOf<AppUpdateCheckState>(AppUpdateCheckState.Idle) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var lastNotifiedVersionCode by remember { mutableIntStateOf(0) }
+    var lastCheckElapsedMs by remember { mutableLongStateOf(0L) }
+
+    val triggerUpdateCheck: (Boolean) -> Unit = { manual ->
+        scope.launch {
+            val now = System.currentTimeMillis()
+            if (!manual && now - lastCheckElapsedMs < 180_000L && updateCheckState != AppUpdateCheckState.Idle) {
+                return@launch
+            }
+            lastCheckElapsedMs = now
+            if (manual) updateCheckState = AppUpdateCheckState.Checking
+            val result = AppUpdateChecker.checkLatestStatus()
+            updateCheckState = result
+            if (result is AppUpdateCheckState.UpdateAvailable) {
+                val info = result.info
+                availableUpdate = info
+                if (manual || lastNotifiedVersionCode < info.latestVersionCode) {
+                    showUpdateDialog = true
+                }
+                if (lastNotifiedVersionCode < info.latestVersionCode) {
+                    lastNotifiedVersionCode = info.latestVersionCode
+                    WuduNotificationHelper.showAppUpdateNotification(
+                        context = context,
+                        versionName = info.latestVersionName,
+                        versionCode = info.latestVersionCode,
+                        apkUrl = info.apkUrl,
+                        releaseNotes = info.releaseNotes
+                    )
+                }
+            } else if (result is AppUpdateCheckState.UpToDate) {
+                availableUpdate = null
+            }
+        }
+    }
+
+    val downloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { info, useMirror ->
+        AppUpdateChecker.openApkUpdateDownload(context, info, useMirror)
+    }
 
     LaunchedEffect(Unit) {
-        val info = AppUpdateChecker.checkForUpdate()
-        if (info != null) {
-            availableUpdate = info
-            showUpdateDialog = true
-            WuduNotificationHelper.showAppUpdateNotification(
-                context = context,
-                versionName = info.latestVersionName,
-                versionCode = info.latestVersionCode,
-                apkUrl = info.apkUrl,
-                releaseNotes = info.releaseNotes
-            )
+        triggerUpdateCheck(false)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                triggerUpdateCheck(false)
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val performSignOut: () -> Unit = {
@@ -272,6 +320,9 @@ fun WuduCafeAppRoot(
                     },
                     useSystemFont = useSystemFont,
                     onUseSystemFontChanged = onUseSystemFontChanged,
+                    updateCheckState = updateCheckState,
+                    onCheckForUpdates = { triggerUpdateCheck(true) },
+                    onDownloadUpdate = downloadUpdate,
                     pendingRegName = pendingRegName,
                     pendingRegPhone = pendingRegPhone,
                     onConsumedPendingRegistration = {
@@ -310,6 +361,9 @@ fun WuduCafeAppRoot(
                     },
                     useSystemFont = useSystemFont,
                     onUseSystemFontChanged = onUseSystemFontChanged,
+                    updateCheckState = updateCheckState,
+                    onCheckForUpdates = { triggerUpdateCheck(true) },
+                    onDownloadUpdate = downloadUpdate,
                     onUpdateLocalProfile = { updated -> activeLocalAccount = updated },
                     onConnectGoogleAccount = { onError ->
                         val rec = activeLocalAccount
@@ -344,6 +398,9 @@ fun WuduCafeAppRoot(
             onBiometricEnabledChanged = {},
             useSystemFont = useSystemFont,
             onUseSystemFontChanged = onUseSystemFontChanged,
+            updateCheckState = updateCheckState,
+            onCheckForUpdates = { triggerUpdateCheck(true) },
+            onDownloadUpdate = downloadUpdate,
             onUpdateLocalProfile = {},
             onRequestLogin = {
                 authStartInSignUp = false
@@ -471,22 +528,41 @@ fun WuduCafeAppRoot(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        val sizePart = pendingUpdate.sizeLabel.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
                         Text(
-                            text = "Current version: v${BuildConfig.VERSION_NAME}",
+                            text = "Current version: v${BuildConfig.VERSION_NAME}$sizePart",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            AppUpdateChecker.openApkUpdateDownload(context, pendingUpdate)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = SageSuccess, contentColor = Color.White),
-                        modifier = Modifier.testTag("update_now_button")
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("${stringResource(R.string.update_now_button)} (v${pendingUpdate.latestVersionName})")
+                        if (pendingUpdate.releaseUrl.isNotBlank() && pendingUpdate.releaseUrl != pendingUpdate.apkUrl) {
+                            OutlinedButton(
+                                onClick = {
+                                    downloadUpdate(pendingUpdate, true)
+                                },
+                                modifier = Modifier.testTag("update_mirror_button")
+                            ) {
+                                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = SageSuccess, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Fast Mirror")
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                downloadUpdate(pendingUpdate, false)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = SageSuccess, contentColor = Color.White),
+                            modifier = Modifier.testTag("update_now_button")
+                        ) {
+                            Text("${stringResource(R.string.update_now_button)} (v${pendingUpdate.latestVersionName})")
+                        }
                     }
                 },
                 dismissButton = {
@@ -615,6 +691,9 @@ fun WuduCafeConnectedHost(
     onBiometricEnabledChanged: (Boolean) -> Unit,
     useSystemFont: Boolean,
     onUseSystemFontChanged: (Boolean) -> Unit,
+    updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     pendingRegName: String,
     pendingRegPhone: String,
     onConsumedPendingRegistration: () -> Unit,
@@ -1076,26 +1155,8 @@ fun WuduCafeConnectedHost(
                                         viewModel.submitReview(order, rating, comment, done)
                                     }
                                 )
-                                else -> CustomerAccountScreen(
-                                    userProfile = userProfile,
-                                    addressesState = addressesState,
-                                    wishlistItems = wishlistItems,
-                                    products = allProducts,
-                                    notificationsState = notificationsState,
-                                    reviewsState = reviewsState,
-                                    isSubmitting = isSubmitting,
-                                    isPortalSwitcherVisible = canSwitchPortals,
-                                    isAdmin = isAdmin,
-                                    isRiderUnlocked = isRiderUnlocked,
-                                    biometricEnabled = biometricEnabled,
-                                    biometricAvailability = biometricAvailability,
-                                    useSystemFont = useSystemFont,
-                                    onSwitchToRider = {
-                                        if (isRiderUnlocked) {
-                                            viewModel.switchPortal(AppPortal.RIDER)
-                                        }
-                                    },
-                                    onToggleBiometric = { wantEnabled ->
+                                else -> {
+                                    val toggleBiometricAction: (Boolean) -> Unit = { wantEnabled ->
                                         if (!wantEnabled) {
                                             onBiometricEnabledChanged(false)
                                         } else {
@@ -1115,81 +1176,175 @@ fun WuduCafeConnectedHost(
                                                 )
                                             }
                                         }
-                                    },
+                                    }
+                                    CustomerAccountScreen(
+                                        userProfile = userProfile,
+                                        addressesState = addressesState,
+                                        wishlistItems = wishlistItems,
+                                        products = allProducts,
+                                        notificationsState = notificationsState,
+                                        reviewsState = reviewsState,
+                                        isSubmitting = isSubmitting,
+                                        isPortalSwitcherVisible = canSwitchPortals,
+                                        isAdmin = isAdmin,
+                                        isRiderUnlocked = isRiderUnlocked,
+                                        biometricEnabled = biometricEnabled,
+                                        biometricAvailability = biometricAvailability,
+                                        useSystemFont = useSystemFont,
+                                        updateCheckState = updateCheckState,
+                                        onSwitchToRider = {
+                                            if (isRiderUnlocked) {
+                                                viewModel.switchPortal(AppPortal.RIDER)
+                                            }
+                                        },
+                                        onToggleBiometric = toggleBiometricAction,
+                                        onToggleSystemFont = onUseSystemFontChanged,
+                                        onCheckForUpdates = onCheckForUpdates,
+                                        onDownloadUpdate = onDownloadUpdate,
+                                        onSaveAddress = { label, sub, street, land, phone, def, lat, lng, done ->
+                                            viewModel.saveAddress(label, sub, street, land, phone, def, lat, lng, done)
+                                        },
+                                        onDeleteAddress = { viewModel.deleteAddress(it) },
+                                        onAddToCart = { product -> viewModel.addToCart(product) },
+                                        onRemoveFromWishlist = { product -> viewModel.toggleWishlist(product, true) },
+                                        onUpdateProfile = { name, phone -> viewModel.updateProfileContact(name, phone) },
+                                        onMarkNotificationRead = { viewModel.markNotificationRead(it) },
+                                        onOpenPortalSwitcher = { showPortalSheet = true },
+                                        onSignOut = { showSignOutConfirm = true }
+                                    )
+                                }
+                            }
+
+                            AppPortal.ADMIN -> {
+                                val toggleAdminBiometric: (Boolean) -> Unit = { wantEnabled ->
+                                    if (!wantEnabled) {
+                                        onBiometricEnabledChanged(false)
+                                    } else {
+                                        val activity = context as? FragmentActivity
+                                        if (activity != null) {
+                                            launchBiometricPrompt(
+                                                activity = activity,
+                                                title = "Enable Fingerprint / Face Sign-In",
+                                                subtitle = "Verify your biometric to enable lock & quick sign-in",
+                                                onSuccess = {
+                                                    val name = userProfile?.displayName ?: "Wudu Admin"
+                                                    val email = userProfile?.email ?: ""
+                                                    appPrefs.saveBiometricAccountInfo(name, email)
+                                                    onBiometricEnabledChanged(true)
+                                                },
+                                                onError = { /* User cancelled or hardware issue */ }
+                                            )
+                                        }
+                                    }
+                                }
+                                when (adminTab) {
+                                    0 -> AdminOrdersScreen(
+                                        ordersState = adminOrdersState,
+                                        ridersState = adminRidersState,
+                                        productsCount = allProducts.size,
+                                        customersCount = customersList.size,
+                                        briefState = adminBriefState,
+                                        isSubmitting = isSubmitting,
+                                        biometricEnabled = biometricEnabled,
+                                        biometricAvailability = biometricAvailability,
+                                        useSystemFont = useSystemFont,
+                                        updateCheckState = updateCheckState,
+                                        onToggleBiometric = toggleAdminBiometric,
+                                        onToggleSystemFont = onUseSystemFontChanged,
+                                        onCheckForUpdates = onCheckForUpdates,
+                                        onDownloadUpdate = onDownloadUpdate,
+                                        onGenerateBrief = { orders -> aiViewModel.generateAdminBrief(orders) },
+                                        onAdvanceOrder = { order, nextStatus, rider ->
+                                            viewModel.adminAdvanceOrder(order, nextStatus, rider)
+                                        },
+                                        onSendLocationToRider = { order, lat, lng, done ->
+                                            viewModel.adminSendLocationToRider(order, lat, lng, done)
+                                        }
+                                    )
+                                    1 -> AdminPaymentsScreen(
+                                        paymentsState = adminPaymentsState,
+                                        onVerifyPayment = { pay, approved -> viewModel.adminVerifyPayment(pay, approved) }
+                                    )
+                                    else -> AdminMenuAndRidersScreen(
+                                        categoriesState = categoriesState,
+                                        productsState = productsState,
+                                        promotionsState = promotionsState,
+                                        ridersState = adminRidersState,
+                                        customersState = adminCustomersState,
+                                        isSubmitting = isSubmitting,
+                                        isSelfRider = riderProfile?.approved == true,
+                                        biometricEnabled = biometricEnabled,
+                                        biometricAvailability = biometricAvailability,
+                                        useSystemFont = useSystemFont,
+                                        updateCheckState = updateCheckState,
+                                        onToggleBiometric = toggleAdminBiometric,
+                                        onToggleSystemFont = onUseSystemFontChanged,
+                                        onCheckForUpdates = onCheckForUpdates,
+                                        onDownloadUpdate = onDownloadUpdate,
+                                        onSeedMenu = { viewModel.seedCatalog() },
+                                        onCreateCategory = { name, desc, done ->
+                                            viewModel.adminCreateCategory(name, desc, done)
+                                        },
+                                        onSaveProduct = { pid, cid, cname, name, desc, price, prep, img, imgBase64, feat, act, done ->
+                                            viewModel.adminSaveProduct(pid, cid, cname, name, desc, price, prep, img, imgBase64, feat, act, done)
+                                        },
+                                        onToggleProduct = { viewModel.adminToggleProduct(it) },
+                                        onDeleteProduct = { prod, done -> viewModel.adminDeleteProduct(prod, done) },
+                                        onSavePromotion = { code, title, desc, pct, minOrder, done ->
+                                            viewModel.adminSavePromotion(code, title, desc, pct, minOrder, done)
+                                        },
+                                        onTogglePromotion = { viewModel.adminTogglePromotion(it) },
+                                        onDeletePromotion = { viewModel.adminDeletePromotion(it) },
+                                        onRegisterRider = { uid, name, phone, veh, plate, done ->
+                                            viewModel.adminRegisterRider(uid, name, phone, veh, plate, done)
+                                        },
+                                        onToggleRiderApproved = { viewModel.adminToggleRiderApproved(it) },
+                                        onActivateSelfRider = { viewModel.adminActivateSelfAsRider() }
+                                    )
+                                }
+                            }
+
+                            AppPortal.RIDER -> {
+                                val toggleRiderBiometric: (Boolean) -> Unit = { wantEnabled ->
+                                    if (!wantEnabled) {
+                                        onBiometricEnabledChanged(false)
+                                    } else {
+                                        val activity = context as? FragmentActivity
+                                        if (activity != null) {
+                                            launchBiometricPrompt(
+                                                activity = activity,
+                                                title = "Enable Fingerprint / Face Sign-In",
+                                                subtitle = "Verify your biometric to enable lock & quick sign-in",
+                                                onSuccess = {
+                                                    val name = userProfile?.displayName ?: riderProfile?.name ?: "Wudu Rider"
+                                                    val email = userProfile?.email ?: ""
+                                                    appPrefs.saveBiometricAccountInfo(name, email)
+                                                    onBiometricEnabledChanged(true)
+                                                },
+                                                onError = { /* User cancelled or hardware issue */ }
+                                            )
+                                        }
+                                    }
+                                }
+                                RiderDashboardScreen(
+                                    riderProfile = riderProfile,
+                                    availablePickupsState = availablePickupsState,
+                                    assignedOrdersState = riderAssignedState,
+                                    biometricEnabled = biometricEnabled,
+                                    biometricAvailability = biometricAvailability,
+                                    useSystemFont = useSystemFont,
+                                    updateCheckState = updateCheckState,
+                                    onToggleBiometric = toggleRiderBiometric,
                                     onToggleSystemFont = onUseSystemFontChanged,
-                                    onSaveAddress = { label, sub, street, land, phone, def, lat, lng, done ->
-                                        viewModel.saveAddress(label, sub, street, land, phone, def, lat, lng, done)
-                                    },
-                                    onDeleteAddress = { viewModel.deleteAddress(it) },
-                                    onAddToCart = { product -> viewModel.addToCart(product) },
-                                    onRemoveFromWishlist = { product -> viewModel.toggleWishlist(product, true) },
-                                    onUpdateProfile = { name, phone -> viewModel.updateProfileContact(name, phone) },
-                                    onMarkNotificationRead = { viewModel.markNotificationRead(it) },
-                                    onOpenPortalSwitcher = { showPortalSheet = true },
+                                    onCheckForUpdates = onCheckForUpdates,
+                                    onDownloadUpdate = onDownloadUpdate,
+                                    onToggleDuty = { viewModel.riderToggleDuty(it) },
+                                    onPickUpOrder = { order, lat, lng -> viewModel.riderPickUpOrder(order, lat, lng) },
+                                    onUpdateLiveLocation = { order, lat, lng -> viewModel.riderUpdateLiveLocation(order, lat, lng) },
+                                    onMarkDelivered = { viewModel.riderMarkDelivered(it) },
                                     onSignOut = { showSignOutConfirm = true }
                                 )
                             }
-
-                            AppPortal.ADMIN -> when (adminTab) {
-                                0 -> AdminOrdersScreen(
-                                    ordersState = adminOrdersState,
-                                    ridersState = adminRidersState,
-                                    productsCount = allProducts.size,
-                                    customersCount = customersList.size,
-                                    briefState = adminBriefState,
-                                    isSubmitting = isSubmitting,
-                                    onGenerateBrief = { orders -> aiViewModel.generateAdminBrief(orders) },
-                                    onAdvanceOrder = { order, nextStatus, rider ->
-                                        viewModel.adminAdvanceOrder(order, nextStatus, rider)
-                                    },
-                                    onSendLocationToRider = { order, lat, lng, done ->
-                                        viewModel.adminSendLocationToRider(order, lat, lng, done)
-                                    }
-                                )
-                                1 -> AdminPaymentsScreen(
-                                    paymentsState = adminPaymentsState,
-                                    onVerifyPayment = { pay, approved -> viewModel.adminVerifyPayment(pay, approved) }
-                                )
-                                else -> AdminMenuAndRidersScreen(
-                                    categoriesState = categoriesState,
-                                    productsState = productsState,
-                                    promotionsState = promotionsState,
-                                    ridersState = adminRidersState,
-                                    customersState = adminCustomersState,
-                                    isSubmitting = isSubmitting,
-                                    isSelfRider = riderProfile?.approved == true,
-                                    onSeedMenu = { viewModel.seedCatalog() },
-                                    onCreateCategory = { name, desc, done ->
-                                        viewModel.adminCreateCategory(name, desc, done)
-                                    },
-                                    onSaveProduct = { pid, cid, cname, name, desc, price, prep, img, imgBase64, feat, act, done ->
-                                        viewModel.adminSaveProduct(pid, cid, cname, name, desc, price, prep, img, imgBase64, feat, act, done)
-                                    },
-                                    onToggleProduct = { viewModel.adminToggleProduct(it) },
-                                    onDeleteProduct = { prod, done -> viewModel.adminDeleteProduct(prod, done) },
-                                    onSavePromotion = { code, title, desc, pct, minOrder, done ->
-                                        viewModel.adminSavePromotion(code, title, desc, pct, minOrder, done)
-                                    },
-                                    onTogglePromotion = { viewModel.adminTogglePromotion(it) },
-                                    onDeletePromotion = { viewModel.adminDeletePromotion(it) },
-                                    onRegisterRider = { uid, name, phone, veh, plate, done ->
-                                        viewModel.adminRegisterRider(uid, name, phone, veh, plate, done)
-                                    },
-                                    onToggleRiderApproved = { viewModel.adminToggleRiderApproved(it) },
-                                    onActivateSelfRider = { viewModel.adminActivateSelfAsRider() }
-                                )
-                            }
-
-                            AppPortal.RIDER -> RiderDashboardScreen(
-                                riderProfile = riderProfile,
-                                availablePickupsState = availablePickupsState,
-                                assignedOrdersState = riderAssignedState,
-                                onToggleDuty = { viewModel.riderToggleDuty(it) },
-                                onPickUpOrder = { order, lat, lng -> viewModel.riderPickUpOrder(order, lat, lng) },
-                                onUpdateLiveLocation = { order, lat, lng -> viewModel.riderUpdateLiveLocation(order, lat, lng) },
-                                onMarkDelivered = { viewModel.riderMarkDelivered(it) },
-                                onSignOut = { showSignOutConfirm = true }
-                            )
                         }
                     }
 

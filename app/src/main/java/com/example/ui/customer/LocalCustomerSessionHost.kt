@@ -92,6 +92,8 @@ import com.example.ui.components.WuduAiBaristaSheet
 import com.example.ui.state.UiState
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.TerracottaPrimary
+import com.example.update.AppUpdateCheckState
+import com.example.update.AppUpdateInfo
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -108,6 +110,9 @@ fun LocalCustomerSessionHost(
     onBiometricEnabledChanged: (Boolean) -> Unit,
     useSystemFont: Boolean,
     onUseSystemFontChanged: (Boolean) -> Unit,
+    updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onUpdateLocalProfile: (PhoneAccountRecord) -> Unit,
     onConnectGoogleAccount: (((String) -> Unit) -> Unit)? = null,
     onRequestLogin: () -> Unit,
@@ -482,6 +487,7 @@ fun LocalCustomerSessionHost(
                             biometricEnabled = biometricEnabled,
                             biometricAvailability = biometricAvailability,
                             useSystemFont = useSystemFont,
+                            updateCheckState = updateCheckState,
                             onConnectGoogleAccount = if (isGuestMode || onConnectGoogleAccount == null) {
                                 null
                             } else {
@@ -506,6 +512,8 @@ fun LocalCustomerSessionHost(
                                 }
                             },
                             onToggleSystemFont = onUseSystemFontChanged,
+                            onCheckForUpdates = onCheckForUpdates,
+                            onDownloadUpdate = onDownloadUpdate,
                             onSaveAddress = { label, sub, street, land, phone, def, lat, lng, done ->
                                 val clean = DeliveryAddress(
                                     id = "addr_${System.currentTimeMillis()}",

@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.RestaurantMenu
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -95,11 +96,14 @@ import com.example.data.model.PaymentStatus
 import com.example.data.model.Promotion
 import com.example.data.model.UserProfile
 import com.example.data.model.VehicleType
+import com.example.ui.auth.BiometricAvailability
+import com.example.ui.components.AppUpdateBannerCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InteractiveDeliveryMapCard
 import com.example.ui.components.OrderStatusBadge
 import com.example.ui.components.PaymentBadge
 import com.example.ui.components.ProductFoodImage
+import com.example.ui.components.SecurityDisplayAndUpdateSettingsCard
 import com.example.ui.components.encodeFoodPhotoFromUri
 import com.example.ui.components.fetchCurrentDeviceLocation
 import com.example.ui.components.formatEtb
@@ -112,8 +116,11 @@ import com.example.ui.theme.RiderTeal
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SageSuccess
 import com.example.ui.theme.TerracottaPrimary
+import com.example.update.AppUpdateCheckState
+import com.example.update.AppUpdateInfo
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminOrdersScreen(
     ordersState: UiState<List<Order>>,
@@ -122,6 +129,14 @@ fun AdminOrdersScreen(
     customersCount: Int,
     briefState: AdminBriefUiState,
     isSubmitting: Boolean = false,
+    biometricEnabled: Boolean = false,
+    biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    useSystemFont: Boolean = true,
+    updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onToggleSystemFont: (Boolean) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onGenerateBrief: (List<Order>) -> Unit,
     onAdvanceOrder: (Order, OrderStatus, DeliveryPersonnel?) -> Unit,
     onSendLocationToRider: (Order, Double, Double, () -> Unit) -> Unit = { _, _, _, done -> done() }
@@ -130,6 +145,7 @@ fun AdminOrdersScreen(
     var assignDialogOrder by remember { mutableStateOf<Order?>(null) }
     var mapPinOrder by remember { mutableStateOf<Order?>(null) }
     var showSalesReport by remember { mutableStateOf(false) }
+    var showAdminSettingsSheet by remember { mutableStateOf(false) }
 
     val orders = (ordersState as? UiState.Success)?.data.orEmpty()
     val riders = (ridersState as? UiState.Success)?.data.orEmpty().filter { it.approved }
@@ -168,6 +184,29 @@ fun AdminOrdersScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (updateCheckState is AppUpdateCheckState.UpdateAvailable) {
+                    item {
+                        AppUpdateBannerCard(
+                            updateInfo = updateCheckState.info,
+                            portalName = "Admin",
+                            onUpdateClick = { onDownloadUpdate(updateCheckState.info, false) }
+                        )
+                    }
+                }
+                item {
+                    OutlinedButton(
+                        onClick = { showAdminSettingsSheet = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_orders_settings_button")
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Admin Settings (Fingerprint, Font & Updates)")
+                    }
+                }
                 item {
                     val fontScale = LocalConfiguration.current.fontScale
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -384,6 +423,31 @@ fun AdminOrdersScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    if (showAdminSettingsSheet) {
+        ModalBottomSheet(onDismissRequest = { showAdminSettingsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(bottom = 16.dp)
+            ) {
+                SecurityDisplayAndUpdateSettingsCard(
+                    title = "Admin Settings • Security, Font & Updates",
+                    portalLabel = "Admin Portal",
+                    biometricEnabled = biometricEnabled,
+                    biometricAvailability = biometricAvailability,
+                    useSystemFont = useSystemFont,
+                    updateCheckState = updateCheckState,
+                    onToggleBiometric = onToggleBiometric,
+                    onToggleSystemFont = onToggleSystemFont,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadUpdate = onDownloadUpdate
+                )
             }
         }
     }
@@ -803,6 +867,14 @@ fun AdminMenuAndRidersScreen(
     customersState: UiState<List<UserProfile>>,
     isSubmitting: Boolean,
     isSelfRider: Boolean,
+    biometricEnabled: Boolean = false,
+    biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    useSystemFont: Boolean = true,
+    updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onToggleSystemFont: (Boolean) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onSeedMenu: () -> Unit,
     onCreateCategory: (String, String, () -> Unit) -> Unit,
     onSaveProduct: (String?, String, String, String, String, Double, Long, String, String, Boolean, Boolean, () -> Unit) -> Unit,
@@ -833,6 +905,29 @@ fun AdminMenuAndRidersScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (updateCheckState is AppUpdateCheckState.UpdateAvailable) {
+            item {
+                AppUpdateBannerCard(
+                    updateInfo = updateCheckState.info,
+                    portalName = "Admin",
+                    onUpdateClick = { onDownloadUpdate(updateCheckState.info, false) }
+                )
+            }
+        }
+        item {
+            SecurityDisplayAndUpdateSettingsCard(
+                title = "Admin Settings • Security, Font & Updates",
+                portalLabel = "Admin Portal",
+                biometricEnabled = biometricEnabled,
+                biometricAvailability = biometricAvailability,
+                useSystemFont = useSystemFont,
+                updateCheckState = updateCheckState,
+                onToggleBiometric = onToggleBiometric,
+                onToggleSystemFont = onToggleSystemFont,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate
+            )
+        }
         // Delivery Personnel Section
         item {
             @OptIn(ExperimentalLayoutApi::class)
