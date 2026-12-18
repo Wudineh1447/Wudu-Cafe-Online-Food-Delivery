@@ -1988,7 +1988,7 @@ function renderAdminPortal() {
           <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v1.2</span>)</strong>
           <div style="font-size:0.84rem; color:var(--text-muted);">Customers, Admins &amp; Riders on older APKs automatically receive an "Update New Version" alert when a newer APK is published.</div>
         </div>
-        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe.apk?v=3" download="WuduCafe.apk">⬇ Latest APK</a>
+        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe-v1.2.apk" download="WuduCafe-v1.2.apk">⬇ Latest APK (18.5 MB)</a>
       </div>
       <div class="card">
         <h3>Recent Orders</h3>
@@ -2936,31 +2936,66 @@ if (closeAppBannerBtn && appDownloadBanner) {
   };
 }
 const notifyApkDownload = () => {
-  toast("Downloading latest WuduCafe.apk... Open the downloaded file to install or update Wudu Cafe on Android.");
+  toast("Downloading compact Wudu Cafe APK (18.5 MB)... If slow on your network, try 'Fast Mirror' in the footer.");
 };
 if (downloadApkBannerBtn) downloadApkBannerBtn.onclick = notifyApkDownload;
 if (footerApkBtn) footerApkBtn.onclick = notifyApkDownload;
 
-// Always point new downloads to the latest APK version in version.json (no stale browser cache)
+// Point downloads to the fastest verified CDN endpoint (Cloudflare/jsDelivr when cached, else clean GitHub Pages file)
 (async function syncLatestApkMetadata() {
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    const vCode = Number(data.latestVersionCode || 3);
     const vName = String(data.latestVersionName || "1.2");
-    const freshHref = `WuduCafe.apk?v=${vCode}`;
-    if (downloadApkBannerBtn) downloadApkBannerBtn.href = freshHref;
-    if (footerApkBtn) {
-      footerApkBtn.href = freshHref;
-      footerApkBtn.textContent = `⬇ Android APK (v${vName})`;
-    }
+    const sizeLabel = String(data.sizeLabel || "18.5 MB");
+    const apkFile = String(data.apkFile || `WuduCafe-v${vName}.apk`);
+    const directHref = String(data.directUrl || apkFile);
+    const cdnHref = String(data.apkUrl || "");
+    const releaseHref = String(data.releaseUrl || "");
+
+    const applyHref = (href) => {
+      if (downloadApkBannerBtn) {
+        downloadApkBannerBtn.href = href;
+        downloadApkBannerBtn.setAttribute("download", apkFile);
+      }
+      if (footerApkBtn) {
+        footerApkBtn.href = href;
+        footerApkBtn.setAttribute("download", apkFile);
+        footerApkBtn.textContent = `⬇ Android APK (v${vName} • ${sizeLabel})`;
+      }
+      const adminApkBtn = document.getElementById("adminDownloadApkBtn");
+      if (adminApkBtn) {
+        adminApkBtn.href = href;
+        adminApkBtn.setAttribute("download", apkFile);
+        adminApkBtn.textContent = `⬇ Latest APK (${sizeLabel})`;
+      }
+    };
+
+    applyHref(directHref);
     const titleEl = document.getElementById("apkBannerTitle");
-    if (titleEl) titleEl.textContent = `Download Wudu Cafe App (APK v${vName})`;
-    const adminApkBtn = document.getElementById("adminDownloadApkBtn");
-    if (adminApkBtn) adminApkBtn.href = freshHref;
+    if (titleEl) titleEl.textContent = `Download Wudu Cafe App (APK v${vName} • ${sizeLabel})`;
+    if (downloadApkBannerBtn) downloadApkBannerBtn.textContent = `⬇ Download (${sizeLabel})`;
     const adminVerLabel = document.getElementById("adminApkVersionLabel");
     if (adminVerLabel) adminVerLabel.textContent = `v${vName}`;
+    const mirrorBtn = document.getElementById("footerMirrorApkBtn");
+    if (mirrorBtn && releaseHref) mirrorBtn.href = releaseHref;
+
+    // Upgrade automatically to multi-CDN (Cloudflare + Fastly) if reachable and ready
+    if (cdnHref.startsWith("https://cdn.jsdelivr.net/")) {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+      try {
+        const headRes = await fetch(cdnHref, {
+          method: "HEAD",
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (headRes.ok) {
+          applyHref(cdnHref);
+        }
+      } catch { /* Keep directHref fallback */ }
+      if (timer) clearTimeout(timer);
+    }
   } catch { /* ignore offline check */ }
 })();
 

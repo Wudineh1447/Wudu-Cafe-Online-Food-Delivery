@@ -24,21 +24,22 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare debug keystore and env
+      - name: Prepare compacted APK or build fallback
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ -f docs/WuduCafe.apk ]; then
+            cp docs/WuduCafe.apk WuduCafe.apk
+            echo "Using pre-compacted docs/WuduCafe.apk ($(stat -c%s WuduCafe.apk) bytes)"
+          else
+            if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            fi
+            if [ ! -f .env ] && [ -f .env.example ]; then
+              cp .env.example .env
+            fi
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk WuduCafe.apk
           fi
-          if [ ! -f .env ] && [ -f .env.example ]; then
-            cp .env.example .env
-          fi
-          chmod +x gradlew
-
-      - name: Build Wudu Cafe APK
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Prepare APK filename
-        run: cp app/build/outputs/apk/debug/app-debug.apk WuduCafe.apk
 
       - name: Publish APK to GitHub Releases (latest)
         uses: softprops/action-gh-release@v2

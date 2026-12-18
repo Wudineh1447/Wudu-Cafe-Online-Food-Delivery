@@ -1,7 +1,11 @@
 {
   "latestVersionCode": 3,
   "latestVersionName": "1.2",
-  "apkUrl": "https://wudineh1447.github.io/Wudu-Cafe-Online-Food-Delivery/WuduCafe.apk",
-  "releaseNotes": "International responsive layout across all screen sizes and font scales (up to 200%), clean button wrapping, and CBE Transfer Account improvements.",
+  "apkFile": "WuduCafe-v1.2.apk",
+  "sizeLabel": "18.5 MB",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.2.apk",
+  "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
+  "directUrl": "WuduCafe-v1.2.apk",
+  "releaseNotes": "Faster 18.5 MB compact APK, international responsive layout across all font sizes, and CBE Transfer Account improvements.",
   "updatedAt": "2026-12-18"
 }
