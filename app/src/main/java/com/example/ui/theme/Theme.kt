@@ -68,7 +68,7 @@ val WuduShapes = Shapes(
 @Composable
 fun WuduCafeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    useSystemFont: Boolean = true,
+    useSystemFont: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

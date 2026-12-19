@@ -58,7 +58,7 @@ class AppPreferences(context: Context) {
             .apply()
     }
 
-    fun isUseSystemFont(): Boolean = prefs.getBoolean(KEY_USE_SYSTEM_FONT, true)
+    fun isUseSystemFont(): Boolean = prefs.getBoolean(KEY_USE_SYSTEM_FONT, false)
 
     fun setUseSystemFont(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_USE_SYSTEM_FONT, enabled).apply()
@@ -278,7 +278,7 @@ class AppPreferences(context: Context) {
         private const val KEY_BIOMETRIC_NAME = "biometric_name"
         private const val KEY_BIOMETRIC_EMAIL = "biometric_email"
         private const val KEY_LAST_PHONE = "last_phone"
-        private const val KEY_USE_SYSTEM_FONT = "use_system_font"
+        private const val KEY_USE_SYSTEM_FONT = "use_system_font_v2"
         private const val KEY_PHONE_ACCOUNTS_JSON = "phone_accounts_json"
         private const val KEY_ACTIVE_LOCAL_PHONE = "active_local_phone"
     }

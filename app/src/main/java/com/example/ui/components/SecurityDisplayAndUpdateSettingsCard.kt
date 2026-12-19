@@ -163,12 +163,16 @@ fun SecurityDisplayAndUpdateSettingsCard(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Phone Font Style & Size",
+                            text = "Use Phone System Font",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Automatically follows system font & scale ($fontScalePercent%)",
+                            text = if (useSystemFont) {
+                                "Using phone default font • Scale $fontScalePercent%"
+                            } else {
+                                "Display + Poppins + Inter active • Scale $fontScalePercent%"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

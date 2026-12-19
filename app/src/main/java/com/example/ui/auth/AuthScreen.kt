@@ -891,9 +891,13 @@ fun AuthScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Use Phone Font Style & Size", fontWeight = FontWeight.SemiBold)
+                        Text("Use Phone System Font", fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Adapts text size and font automatically to your phone settings",
+                            text = if (useSystemFont) {
+                                "Using your phone's default system font & size"
+                            } else {
+                                "Using Wudu Display + Poppins + Inter (scales with phone size)"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

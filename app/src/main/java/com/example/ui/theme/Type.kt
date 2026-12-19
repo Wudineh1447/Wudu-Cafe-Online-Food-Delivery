@@ -14,47 +14,85 @@ val PlayfairDisplayFontFamily = FontFamily(
     Font(R.font.playfair_display, FontWeight.Bold)
 )
 
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+val PoppinsFontFamily = FontFamily(
+    Font(R.font.poppins, FontWeight.Normal),
+    Font(R.font.poppins, FontWeight.Medium),
+    Font(R.font.poppins, FontWeight.SemiBold),
+    Font(R.font.poppins, FontWeight.Bold)
 )
 
-fun wuduTypography(useSystemFont: Boolean = true): Typography {
-    val headingFamily = if (useSystemFont) FontFamily.Default else PlayfairDisplayFontFamily
-    val bodyFamily = if (useSystemFont) FontFamily.Default else PlusJakartaSansFontFamily
+val InterFontFamily = FontFamily(
+    Font(R.font.inter, FontWeight.Normal),
+    Font(R.font.inter, FontWeight.Medium),
+    Font(R.font.inter, FontWeight.SemiBold),
+    Font(R.font.inter, FontWeight.Bold)
+)
+
+fun wuduTypography(useSystemFont: Boolean = false): Typography {
+    val displayFamily = if (useSystemFont) FontFamily.Default else PlayfairDisplayFontFamily
+    val headingFamily = if (useSystemFont) FontFamily.Default else PoppinsFontFamily
+    val bodyFamily = if (useSystemFont) FontFamily.Default else InterFontFamily
+
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = headingFamily,
+            fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 36.sp,
             lineHeight = 42.sp,
             letterSpacing = (-0.5).sp
         ),
+        displayMedium = TextStyle(
+            fontFamily = displayFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.4).sp
+        ),
+        displaySmall = TextStyle(
+            fontFamily = displayFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.25).sp
+        ),
         headlineLarge = TextStyle(
-            fontFamily = headingFamily,
+            fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
-            lineHeight = 34.sp
+            lineHeight = 34.sp,
+            letterSpacing = (-0.25).sp
         ),
         headlineMedium = TextStyle(
-            fontFamily = headingFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = displayFamily,
+            fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
-            lineHeight = 30.sp
+            lineHeight = 30.sp,
+            letterSpacing = (-0.15).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = displayFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 21.sp,
+            lineHeight = 27.sp
         ),
         titleLarge = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
-            lineHeight = 26.sp
+            lineHeight = 26.sp,
+            letterSpacing = (-0.1).sp
         ),
         titleMedium = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = headingFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 16.sp,
             lineHeight = 22.sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
@@ -66,27 +104,36 @@ fun wuduTypography(useSystemFont: Boolean = true): Typography {
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 14.sp,
-            lineHeight = 20.sp
+            lineHeight = 21.sp
         ),
-        labelLarge = TextStyle(
+        bodySmall = TextStyle(
             fontFamily = bodyFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        ),
-        labelMedium = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Normal,
             fontSize = 12.sp,
             lineHeight = 18.sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.1.sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.2.sp
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 11.sp,
-            lineHeight = 16.sp
+            lineHeight = 16.sp,
+            letterSpacing = 0.2.sp
         )
     )
 }
 
-val WuduTypography = wuduTypography(useSystemFont = true)
+val WuduTypography = wuduTypography(useSystemFont = false)
