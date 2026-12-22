@@ -5,4 +5,8 @@
     <string name="update_later_button">Later</string>
     <string name="check_for_updates">Check Updates</string>
     <string name="app_up_to_date">App is Up to Date</string>
+    <string name="welcome_brand_title">WUDU CAFE</string>
+    <string name="get_started_button">Get Started</string>
+    <string name="welcome_logo_cd">Wudu Cafe logo</string>
+    <string name="welcome_background_cd">Warm coffee table with open book, latte, and glass of water</string>
 </resources>

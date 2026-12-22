@@ -1985,10 +1985,10 @@ function renderAdminPortal() {
       </div>
       <div class="card" style="margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
         <div style="min-width:0; flex:1 1 220px;">
-          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v1.5</span>)</strong>
+          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v1.7</span>)</strong>
           <div style="font-size:0.84rem; color:var(--text-muted);">Customers, Admins &amp; Riders on older APKs automatically receive an "Update New Version" alert when a newer APK is published.</div>
         </div>
-        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe-v1.5.apk" download="WuduCafe-v1.5.apk">⬇ Latest APK (18.5 MB)</a>
+        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe-v1.7.apk" download="WuduCafe-v1.7.apk">⬇ Latest APK (18.7 MB)</a>
       </div>
       <div class="card">
         <h3>Recent Orders</h3>
@@ -2947,7 +2947,7 @@ if (footerApkBtn) footerApkBtn.onclick = notifyApkDownload;
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    const vName = String(data.latestVersionName || "1.5");
+    const vName = String(data.latestVersionName || "1.6");
     const sizeLabel = String(data.sizeLabel || "18.5 MB");
     const apkFile = String(data.apkFile || `WuduCafe-v${vName}.apk`);
     const directHref = String(data.directUrl || apkFile);

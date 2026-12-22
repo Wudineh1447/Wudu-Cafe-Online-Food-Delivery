@@ -64,6 +64,12 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_USE_SYSTEM_FONT, enabled).apply()
     }
 
+    fun hasSeenWelcome(): Boolean = prefs.getBoolean(KEY_HAS_SEEN_WELCOME, false)
+
+    fun setHasSeenWelcome(seen: Boolean) {
+        prefs.edit().putBoolean(KEY_HAS_SEEN_WELCOME, seen).apply()
+    }
+
     fun normalizeNineDigits(rawPhone: String): String {
         val digits = rawPhone.filter { it.isDigit() }
         return when {
@@ -281,6 +287,7 @@ class AppPreferences(context: Context) {
         private const val KEY_USE_SYSTEM_FONT = "use_system_font_v2"
         private const val KEY_PHONE_ACCOUNTS_JSON = "phone_accounts_json"
         private const val KEY_ACTIVE_LOCAL_PHONE = "active_local_phone"
+        private const val KEY_HAS_SEEN_WELCOME = "has_seen_welcome_v1"
     }
 }
 

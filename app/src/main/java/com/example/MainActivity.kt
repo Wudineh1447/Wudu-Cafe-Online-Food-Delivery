@@ -109,6 +109,7 @@ import com.example.ui.admin.AdminPaymentsScreen
 import com.example.ui.auth.AppPreferences
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.BiometricAvailability
+import com.example.ui.auth.WelcomeScreen
 import com.example.ui.auth.checkBiometricAvailability
 import com.example.ui.auth.findActivity
 import com.example.ui.auth.launchBiometricPrompt
@@ -196,6 +197,7 @@ fun WuduCafeAppRoot(
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var activeLocalAccount by remember { mutableStateOf(appPrefs.getActiveLocalAccount()) }
+    var hasSeenWelcome by remember { mutableStateOf(appPrefs.hasSeenWelcome()) }
     var isBrowsingGuestMenu by remember { mutableStateOf(false) }
     var authStartInSignUp by remember { mutableStateOf(false) }
     var justSignedOut by remember { mutableStateOf(false) }
@@ -293,7 +295,15 @@ fun WuduCafeAppRoot(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (currentUser != null) {
+        if (!hasSeenWelcome && currentUser == null && activeLocalAccount == null && !isBrowsingGuestMenu && !justSignedOut) {
+            WelcomeScreen(
+                useSystemFont = useSystemFont,
+                onGetStarted = {
+                    appPrefs.setHasSeenWelcome(true)
+                    hasSeenWelcome = true
+                }
+            )
+        } else if (currentUser != null) {
         if (biometricEnabled && !sessionUnlocked) {
             BiometricLockScreen(
                 accountLabel = currentUser?.email ?: savedBioLabel,

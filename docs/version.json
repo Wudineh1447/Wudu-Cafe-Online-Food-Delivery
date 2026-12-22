@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 6,
-  "latestVersionName": "1.5",
-  "apkFile": "WuduCafe-v1.5.apk",
-  "sizeLabel": "18.5 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.5.apk",
+  "latestVersionCode": 8,
+  "latestVersionName": "1.7",
+  "apkFile": "WuduCafe-v1.7.apk",
+  "sizeLabel": "18.7 MB",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.7.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v1.5.apk",
-  "releaseNotes": "New Wudu Cafe app icon.",
+  "directUrl": "WuduCafe-v1.7.apk",
+  "releaseNotes": "Added a new warm espresso Wudu Cafe Get Started welcome screen for first-time users.",
   "updatedAt": "2026-12-22"
 }
