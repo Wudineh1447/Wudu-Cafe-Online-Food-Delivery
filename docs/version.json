@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 5,
-  "latestVersionName": "1.4",
-  "apkFile": "WuduCafe-v1.4.apk",
+  "latestVersionCode": 6,
+  "latestVersionName": "1.5",
+  "apkFile": "WuduCafe-v1.5.apk",
   "sizeLabel": "18.5 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.4.apk",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.5.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v1.4.apk",
-  "releaseNotes": "Refined Playfair Display + Poppins + Inter typography & visual polish across Customer, Admin, and Rider portals plus website.",
-  "updatedAt": "2026-12-19"
+  "directUrl": "WuduCafe-v1.5.apk",
+  "releaseNotes": "New Wudu Cafe app icon.",
+  "updatedAt": "2026-12-22"
 }
