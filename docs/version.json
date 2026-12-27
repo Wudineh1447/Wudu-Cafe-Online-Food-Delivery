@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 11,
-  "latestVersionName": "2.0",
-  "apkFile": "WuduCafe-v2.0.apk",
+  "latestVersionCode": 12,
+  "latestVersionName": "2.1",
+  "apkFile": "WuduCafe-v2.1.apk",
   "sizeLabel": "18.5 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.0.apk",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.1.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v2.0.apk",
-  "releaseNotes": "Moved the Black/Brown theme toggle into Customer Account and Admin Menu & Fleet Settings for a clean uncrowded top bar.",
+  "directUrl": "WuduCafe-v2.1.apk",
+  "releaseNotes": "Faster startup and smoother scrolling on all Android phones: added cached food images, unblocked launch, safe biometric/login delays, and bounded live data streams.",
   "updatedAt": "2026-12-27"
 }

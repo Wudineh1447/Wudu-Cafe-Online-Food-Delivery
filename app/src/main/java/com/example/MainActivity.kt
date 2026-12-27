@@ -142,8 +142,10 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
     private var launchedTargetPortal by mutableStateOf<AppPortal?>(null)
@@ -151,7 +153,6 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
-        WuduNotificationHelper.ensureChannels(this)
         handleNotificationIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -212,8 +213,9 @@ fun WuduCafeAppRoot(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    val initialLocalAccount = remember(appPrefs) { appPrefs.getActiveLocalAccount() }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var activeLocalAccount by remember { mutableStateOf(appPrefs.getActiveLocalAccount()) }
+    var activeLocalAccount by remember { mutableStateOf(initialLocalAccount) }
     var hasSeenWelcome by remember { mutableStateOf(appPrefs.hasSeenWelcome()) }
     var isBrowsingGuestMenu by remember { mutableStateOf(false) }
     var authStartInSignUp by remember { mutableStateOf(false) }
@@ -231,8 +233,7 @@ fun WuduCafeAppRoot(
     }
     var sessionUnlocked by remember {
         mutableStateOf(
-            !appPrefs.isBiometricEnabled() ||
-                (Firebase.auth.currentUser == null && appPrefs.getActiveLocalAccount() == null)
+            !biometricEnabled || (currentUser == null && initialLocalAccount == null)
         )
     }
 
@@ -250,35 +251,43 @@ fun WuduCafeAppRoot(
     var showUpdateDialog by remember { mutableStateOf(false) }
     var lastNotifiedVersionCode by remember { mutableIntStateOf(0) }
     var lastCheckElapsedMs by remember { mutableLongStateOf(0L) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
 
     val triggerUpdateCheck: (Boolean) -> Unit = { manual ->
-        scope.launch {
+        if (!isCheckingUpdate) {
             val now = System.currentTimeMillis()
-            if (!manual && now - lastCheckElapsedMs < 180_000L && updateCheckState != AppUpdateCheckState.Idle) {
-                return@launch
-            }
-            lastCheckElapsedMs = now
-            if (manual) updateCheckState = AppUpdateCheckState.Checking
-            val result = AppUpdateChecker.checkLatestStatus()
-            updateCheckState = result
-            if (result is AppUpdateCheckState.UpdateAvailable) {
-                val info = result.info
-                availableUpdate = info
-                if (manual || lastNotifiedVersionCode < info.latestVersionCode) {
-                    showUpdateDialog = true
+            val shouldCheck = manual || lastCheckElapsedMs == 0L || (now - lastCheckElapsedMs >= 180_000L)
+            if (shouldCheck) {
+                isCheckingUpdate = true
+                lastCheckElapsedMs = now
+                scope.launch {
+                    try {
+                        if (manual) updateCheckState = AppUpdateCheckState.Checking
+                        val result = AppUpdateChecker.checkLatestStatus()
+                        updateCheckState = result
+                        if (result is AppUpdateCheckState.UpdateAvailable) {
+                            val info = result.info
+                            availableUpdate = info
+                            if (manual || lastNotifiedVersionCode < info.latestVersionCode) {
+                                showUpdateDialog = true
+                            }
+                            if (lastNotifiedVersionCode < info.latestVersionCode) {
+                                lastNotifiedVersionCode = info.latestVersionCode
+                                WuduNotificationHelper.showAppUpdateNotification(
+                                    context = context,
+                                    versionName = info.latestVersionName,
+                                    versionCode = info.latestVersionCode,
+                                    apkUrl = info.apkUrl,
+                                    releaseNotes = info.releaseNotes
+                                )
+                            }
+                        } else if (result is AppUpdateCheckState.UpToDate) {
+                            availableUpdate = null
+                        }
+                    } finally {
+                        isCheckingUpdate = false
+                    }
                 }
-                if (lastNotifiedVersionCode < info.latestVersionCode) {
-                    lastNotifiedVersionCode = info.latestVersionCode
-                    WuduNotificationHelper.showAppUpdateNotification(
-                        context = context,
-                        versionName = info.latestVersionName,
-                        versionCode = info.latestVersionCode,
-                        apkUrl = info.apkUrl,
-                        releaseNotes = info.releaseNotes
-                    )
-                }
-            } else if (result is AppUpdateCheckState.UpToDate) {
-                availableUpdate = null
             }
         }
     }
@@ -288,12 +297,16 @@ fun WuduCafeAppRoot(
     }
 
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            WuduNotificationHelper.ensureChannels(context.applicationContext)
+        }
+        delay(3000L)
         triggerUpdateCheck(false)
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_RESUME && lastCheckElapsedMs > 0L) {
                 triggerUpdateCheck(false)
             }
         }
@@ -647,6 +660,7 @@ private fun BiometricLockScreen(
     }
 
     LaunchedEffect(Unit) {
+        delay(220L)
         triggerPrompt()
     }
 
@@ -765,10 +779,10 @@ fun WuduCafeConnectedHost(
         onResult = { }
     )
     LaunchedEffect(Unit) {
-        WuduNotificationHelper.ensureChannels(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !WuduNotificationHelper.hasNotificationPermission(context)
         ) {
+            delay(600L)
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }

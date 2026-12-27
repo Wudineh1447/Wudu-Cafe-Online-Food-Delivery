@@ -288,6 +288,7 @@ fun AuthScreen(
 
     LaunchedEffect(justSignedOut) {
         if (!justSignedOut) {
+            kotlinx.coroutines.delay(450L)
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,

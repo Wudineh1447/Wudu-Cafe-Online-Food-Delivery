@@ -25,6 +25,7 @@ import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -578,6 +579,8 @@ class WuduCafeRepository(
 
     fun observeNotifications(userId: String): Flow<List<AppNotification>> =
         db.collection("users").document(userId).collection("notifications")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(50)
             .snapshots()
             .map { snap ->
                 snap.toObjects(AppNotification::class.java, ServerTimestampBehavior.ESTIMATE)
@@ -596,6 +599,8 @@ class WuduCafeRepository(
         requireUserId()
         emitAll(
             db.collection("admin_notifications")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(60)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(AppNotification::class.java, ServerTimestampBehavior.ESTIMATE)
@@ -954,6 +959,8 @@ class WuduCafeRepository(
         requireUserId()
         emitAll(
             db.collection("orders")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Order::class.java, ServerTimestampBehavior.ESTIMATE)
@@ -972,6 +979,8 @@ class WuduCafeRepository(
         requireUserId()
         emitAll(
             db.collection("payments")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(PaymentRecord::class.java, ServerTimestampBehavior.ESTIMATE)
@@ -1402,6 +1411,8 @@ class WuduCafeRepository(
         requireUserId()
         emitAll(
             db.collection("users")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)

@@ -29,6 +29,9 @@ class AppPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    @Volatile
+    private var cachedPhoneAccounts: List<PhoneAccountRecord>? = null
+
     fun isBiometricEnabled(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
 
     fun setBiometricEnabled(enabled: Boolean) {
@@ -221,8 +224,9 @@ class AppPreferences(context: Context) {
     }
 
     private fun loadPhoneAccounts(): List<PhoneAccountRecord> {
+        cachedPhoneAccounts?.let { return it }
         val raw = prefs.getString(KEY_PHONE_ACCOUNTS_JSON, "[]") ?: "[]"
-        return try {
+        val parsed = try {
             val array = JSONArray(raw)
             buildList {
                 for (i in 0 until array.length()) {
@@ -245,9 +249,12 @@ class AppPreferences(context: Context) {
         } catch (_: Exception) {
             emptyList()
         }
+        cachedPhoneAccounts = parsed
+        return parsed
     }
 
     private fun savePhoneAccounts(accounts: List<PhoneAccountRecord>) {
+        cachedPhoneAccounts = accounts.toList()
         val array = JSONArray()
         accounts.forEach { acc ->
             array.put(
@@ -349,6 +356,11 @@ fun launchBiometricPrompt(
         }
     }
 
+    if (activity.isFinishing || activity.isDestroyed) {
+        onError("Unable to open biometric prompt right now. Please tap Unlock again.")
+        return
+    }
+
     val promptInfo = BiometricPrompt.PromptInfo.Builder()
         .setTitle(title)
         .setSubtitle(subtitle)
@@ -356,5 +368,9 @@ fun launchBiometricPrompt(
         .setNegativeButtonText("Cancel")
         .build()
 
-    BiometricPrompt(activity, executor, callback).authenticate(promptInfo)
+    runCatching {
+        BiometricPrompt(activity, executor, callback).authenticate(promptInfo)
+    }.onFailure { err ->
+        onError(err.message ?: "Biometric unlock unavailable on this device.")
+    }
 }

@@ -27,40 +27,50 @@ object WuduNotificationHelper {
     const val EXTRA_TARGET_PORTAL = "extra_target_portal"
     const val EXTRA_ORDER_ID = "extra_order_id"
 
+    @Volatile
+    private var channelsInitialized = false
+
     fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val channels = listOf(
-            NotificationChannel(
-                CHANNEL_CUSTOMER,
-                "Customer Order Updates",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Live confirmation, preparation, pickup, and delivery updates for your orders."
-            },
-            NotificationChannel(
-                CHANNEL_ADMIN,
-                "Admin Cafe Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Real-time alerts when customers place orders or riders update deliveries."
-            },
-            NotificationChannel(
-                CHANNEL_RIDER,
-                "Rider Delivery Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Instant pickup broadcasts and delivery assignments from Wudu Cafe."
-            },
-            NotificationChannel(
-                CHANNEL_APP_UPDATES,
-                "App Version Updates",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alerts when a new improved version of Wudu Cafe is ready to download."
+        if (channelsInitialized || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        synchronized(this) {
+            if (channelsInitialized) return
+            runCatching {
+                val manager = context.applicationContext.getSystemService(NotificationManager::class.java)
+                    ?: return
+                val channels = listOf(
+                    NotificationChannel(
+                        CHANNEL_CUSTOMER,
+                        "Customer Order Updates",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Live confirmation, preparation, pickup, and delivery updates for your orders."
+                    },
+                    NotificationChannel(
+                        CHANNEL_ADMIN,
+                        "Admin Cafe Alerts",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Real-time alerts when customers place orders or riders update deliveries."
+                    },
+                    NotificationChannel(
+                        CHANNEL_RIDER,
+                        "Rider Delivery Alerts",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Instant pickup broadcasts and delivery assignments from Wudu Cafe."
+                    },
+                    NotificationChannel(
+                        CHANNEL_APP_UPDATES,
+                        "App Version Updates",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Alerts when a new improved version of Wudu Cafe is ready to download."
+                    }
+                )
+                manager.createNotificationChannels(channels)
+                channelsInitialized = true
             }
-        )
-        manager.createNotificationChannels(channels)
+        }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {

@@ -9,11 +9,13 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
+import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -167,11 +169,55 @@ private fun scaleBitmapToMaxDimension(bitmap: Bitmap, maxDim: Int): Bitmap {
     return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
 }
 
+private const val MAX_DECODED_CACHE_BYTES = 10 * 1024 * 1024 // 10 MB bounded bitmap cache
+
+private val foodPhotoCache = object : LruCache<String, ImageBitmap>(MAX_DECODED_CACHE_BYTES) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int {
+        // RGB_565 uses ~2 bytes/pixel (fall back conservatively if ARGB_8888)
+        return (value.width * value.height * 2).coerceAtLeast(1)
+    }
+}
+
+private fun foodPhotoCacheKey(imageBase64: String): String {
+    val len = imageBase64.length
+    val prefix = if (len >= 24) imageBase64.substring(0, 24) else imageBase64
+    val suffix = if (len >= 24) imageBase64.substring(len - 24) else ""
+    return "${len}_${imageBase64.hashCode()}_${prefix}_$suffix"
+}
+
+private fun getCachedFoodPhotoBitmap(imageBase64: String): ImageBitmap? {
+    if (imageBase64.isBlank()) return null
+    val key = foodPhotoCacheKey(imageBase64)
+    return synchronized(foodPhotoCache) { foodPhotoCache.get(key) }
+}
+
 fun decodeFoodPhotoBitmap(imageBase64: String): ImageBitmap? {
     if (imageBase64.isBlank()) return null
+    val key = foodPhotoCacheKey(imageBase64)
+    synchronized(foodPhotoCache) {
+        foodPhotoCache.get(key)?.let { return it }
+    }
     return runCatching {
         val bytes = Base64.decode(imageBase64, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > MAX_PHOTO_DIMENSION_PX * 2 ||
+            bounds.outHeight / sampleSize > MAX_PHOTO_DIMENSION_PX * 2
+        ) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val imageBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+        if (imageBitmap != null) {
+            synchronized(foodPhotoCache) {
+                foodPhotoCache.put(key, imageBitmap)
+            }
+        }
+        imageBitmap
     }.getOrNull()
 }
 
@@ -183,17 +229,20 @@ fun ProductFoodImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
 ) {
-    val uploadedBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = imageBase64) {
-        value = if (imageBase64.isBlank()) {
-            null
+    val cachedBitmap = remember(imageBase64) { getCachedFoodPhotoBitmap(imageBase64) }
+    val uploadedBitmap by produceState(initialValue = cachedBitmap, key1 = imageBase64) {
+        if (imageBase64.isBlank()) {
+            value = null
+        } else if (cachedBitmap != null) {
+            value = cachedBitmap
         } else {
-            withContext(Dispatchers.Default) {
+            value = withContext(Dispatchers.Default) {
                 decodeFoodPhotoBitmap(imageBase64)
             }
         }
     }
 
-    val bitmap = uploadedBitmap
+    val bitmap = cachedBitmap ?: uploadedBitmap
     if (bitmap != null) {
         Image(
             bitmap = bitmap,

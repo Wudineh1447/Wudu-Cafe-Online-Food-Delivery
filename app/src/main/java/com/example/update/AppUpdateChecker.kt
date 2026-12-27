@@ -41,8 +41,8 @@ object AppUpdateChecker {
             val url = URL("$VERSION_JSON_URL?t=${System.currentTimeMillis()}")
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 4500
+                readTimeout = 4500
                 useCaches = false
                 setRequestProperty("Cache-Control", "no-cache")
             }
