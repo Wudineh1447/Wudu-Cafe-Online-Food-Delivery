@@ -88,6 +88,7 @@ import com.example.ui.auth.findActivity
 import com.example.ui.auth.launchBiometricPrompt
 import com.example.ui.components.LiveNotificationBanner
 import com.example.ui.components.NotificationsBottomSheet
+import com.example.ui.components.ThemeToggleCircleButton
 import com.example.ui.components.WuduAiBaristaSheet
 import com.example.ui.state.UiState
 import com.example.ui.theme.CrimsonError
@@ -110,6 +111,8 @@ fun LocalCustomerSessionHost(
     onBiometricEnabledChanged: (Boolean) -> Unit,
     useSystemFont: Boolean,
     onUseSystemFontChanged: (Boolean) -> Unit,
+    useBlackTheme: Boolean = false,
+    onToggleTheme: (Boolean) -> Unit = {},
     updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
@@ -279,6 +282,10 @@ fun LocalCustomerSessionHost(
                         }
                     },
                     actions = {
+                        ThemeToggleCircleButton(
+                            isBlackTheme = useBlackTheme,
+                            onToggle = { onToggleTheme(!useBlackTheme) }
+                        )
                         IconButton(
                             onClick = { showNotificationsSheet = true },
                             modifier = Modifier.testTag("top_notifications_button")

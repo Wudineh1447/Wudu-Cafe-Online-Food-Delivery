@@ -70,6 +70,12 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_HAS_SEEN_WELCOME, seen).apply()
     }
 
+    fun isBlackThemeEnabled(): Boolean = prefs.getBoolean(KEY_BLACK_THEME, false)
+
+    fun setBlackThemeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BLACK_THEME, enabled).apply()
+    }
+
     fun normalizeNineDigits(rawPhone: String): String {
         val digits = rawPhone.filter { it.isDigit() }
         return when {
@@ -288,6 +294,7 @@ class AppPreferences(context: Context) {
         private const val KEY_PHONE_ACCOUNTS_JSON = "phone_accounts_json"
         private const val KEY_ACTIVE_LOCAL_PHONE = "active_local_phone"
         private const val KEY_HAS_SEEN_WELCOME = "has_seen_welcome_v1"
+        private const val KEY_BLACK_THEME = "black_theme_enabled_v1"
     }
 }
 

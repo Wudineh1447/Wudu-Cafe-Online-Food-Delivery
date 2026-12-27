@@ -58,6 +58,30 @@ private val DarkColorScheme = darkColorScheme(
     errorContainer = Color(0xFF93000A)
 )
 
+private val BlackColorScheme = darkColorScheme(
+    primary = Color(0xFFFFB59D),
+    onPrimary = Color(0xFF5F1602),
+    primaryContainer = Color(0xFF7D2A10),
+    onPrimaryContainer = TerracottaContainer,
+    secondary = Color(0xFFFFB951),
+    onSecondary = Color(0xFF452B00),
+    secondaryContainer = Color(0xFF573700),
+    onSecondaryContainer = HoneyContainer,
+    tertiary = Color(0xFF89D6AE),
+    onTertiary = Color(0xFF003823),
+    tertiaryContainer = Color(0xFF175139),
+    onTertiaryContainer = SageSuccessContainer,
+    background = PureBlackBg,
+    onBackground = PureBlackText,
+    surface = PureBlackCard,
+    onSurface = PureBlackText,
+    surfaceVariant = PureBlackSurfaceVariant,
+    onSurfaceVariant = PureBlackMutedText,
+    outline = PureBlackBorder,
+    error = Color(0xFFFFB4AB),
+    errorContainer = Color(0xFF93000A)
+)
+
 val WuduShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -67,11 +91,16 @@ val WuduShapes = Shapes(
 
 @Composable
 fun WuduCafeTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
+    useBlackTheme: Boolean = false,
     useSystemFont: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = when {
+        useBlackTheme -> BlackColorScheme
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
     MaterialTheme(
         colorScheme = colorScheme,
         typography = wuduTypography(useSystemFont = useSystemFont),
@@ -79,3 +108,4 @@ fun WuduCafeTheme(
         content = content
     )
 }
+

@@ -33,3 +33,12 @@ val RiderTeal = Color(0xFF0F6B6E)
 val DarkCreamText = Color(0xFFF5ECE3)
 val DarkSurfaceCard = Color(0xFF271812)
 val DarkSurfaceVariant = Color(0xFF35221A)
+
+// Wudu Cafe — Sleek True Black Theme Palette
+val PureBlackBg = Color(0xFF000000)
+val PureBlackCard = Color(0xFF111111)
+val PureBlackSurfaceVariant = Color(0xFF1C1C1C)
+val PureBlackBorder = Color(0xFF2F2F2F)
+val PureBlackText = Color(0xFFF5F5F5)
+val PureBlackMutedText = Color(0xFFC8C8C8)
+

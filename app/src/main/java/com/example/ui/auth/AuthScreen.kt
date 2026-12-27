@@ -85,8 +85,13 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.fragment.app.FragmentActivity
 import com.example.R
+import com.example.ui.components.ThemeToggleCircleButton
 import com.example.ui.theme.EspressoDark
 import com.example.ui.theme.EspressoDeep
+import com.example.ui.theme.PureBlackBg
+import com.example.ui.theme.PureBlackBorder
+import com.example.ui.theme.PureBlackCard
+import com.example.ui.theme.PureBlackMutedText
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.TerracottaPrimary
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -255,6 +260,8 @@ fun AuthScreen(
     savedAccountLabel: String = "",
     useSystemFont: Boolean = true,
     onToggleSystemFont: (Boolean) -> Unit = {},
+    useBlackTheme: Boolean = false,
+    onToggleTheme: (Boolean) -> Unit = {},
     onSavePendingRegistration: (String, String) -> Unit = { _, _ -> },
     onBiometricSignInUnlocked: () -> Unit = {},
     onLocalAuthSuccess: (PhoneAccountRecord) -> Unit,
@@ -291,16 +298,22 @@ fun AuthScreen(
         }
     }
 
+    val authBgColor = if (useBlackTheme) PureBlackBg else AuthBgDark
+    val authBottomBarColor = if (useBlackTheme) Color(0xFF0A0A0A) else Color(0xFF1A0E09)
+    val authFieldBg = if (useBlackTheme) PureBlackCard.copy(alpha = 0.94f) else AuthCardFieldBg
+    val authFieldBorder = if (useBlackTheme) PureBlackBorder else Color(0xFF6B4C3E)
+    val authMuted = if (useBlackTheme) PureBlackMutedText else AuthMutedText
+
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = AuthCardFieldBg,
-        unfocusedContainerColor = AuthCardFieldBg,
+        focusedContainerColor = authFieldBg,
+        unfocusedContainerColor = authFieldBg,
         focusedTextColor = Color(0xFFFBF7F2),
         unfocusedTextColor = Color(0xFFF5ECE3),
         focusedBorderColor = SaffronGold,
-        unfocusedBorderColor = Color(0xFF6B4C3E),
+        unfocusedBorderColor = authFieldBorder,
         cursorColor = SaffronGold,
-        focusedPlaceholderColor = AuthMutedText,
-        unfocusedPlaceholderColor = AuthMutedText
+        focusedPlaceholderColor = authMuted,
+        unfocusedPlaceholderColor = authMuted
     )
 
     val handlePhonePasswordSubmit: () -> Unit = {
@@ -354,10 +367,10 @@ fun AuthScreen(
     }
 
     Scaffold(
-        containerColor = AuthBgDark,
+        containerColor = authBgColor,
         bottomBar = {
             Surface(
-                color = Color(0xFF1A0E09),
+                color = authBottomBarColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -445,12 +458,21 @@ fun AuthScreen(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                EspressoDeep.copy(alpha = 0.25f),
-                                EspressoDeep.copy(alpha = 0.88f),
-                                EspressoDark,
-                                EspressoDeep
-                            )
+                            colors = if (useBlackTheme) {
+                                listOf(
+                                    PureBlackBg.copy(alpha = 0.45f),
+                                    PureBlackBg.copy(alpha = 0.90f),
+                                    Color(0xFF050505),
+                                    PureBlackBg
+                                )
+                            } else {
+                                listOf(
+                                    EspressoDeep.copy(alpha = 0.25f),
+                                    EspressoDeep.copy(alpha = 0.88f),
+                                    EspressoDark,
+                                    EspressoDeep
+                                )
+                            }
                         )
                     )
             )
@@ -467,8 +489,13 @@ fun AuthScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    ThemeToggleCircleButton(
+                        isBlackTheme = useBlackTheme,
+                        onToggle = { onToggleTheme(!useBlackTheme) }
+                    )
                     IconButton(
                         onClick = { showSettingsDialog = true },
                         modifier = Modifier.testTag("auth_settings_button")
@@ -885,27 +912,52 @@ fun AuthScreen(
             onDismissRequest = { showSettingsDialog = false },
             title = { Text("Display Settings") },
             text = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Use Phone System Font", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = if (useSystemFont) {
-                                "Using your phone's default system font & size"
-                            } else {
-                                "Using Wudu Display + Poppins + Inter (scales with phone size)"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Black Background Theme", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (useBlackTheme) {
+                                    "True black background active"
+                                } else {
+                                    "Warm coffee brown background active"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = useBlackTheme,
+                            onCheckedChange = onToggleTheme,
+                            modifier = Modifier.testTag("auth_black_theme_switch")
                         )
                     }
-                    Switch(
-                        checked = useSystemFont,
-                        onCheckedChange = onToggleSystemFont
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Use Phone System Font", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (useSystemFont) {
+                                    "Using your phone's default system font & size"
+                                } else {
+                                    "Using Wudu Display + Poppins + Inter (scales with phone size)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = useSystemFont,
+                            onCheckedChange = onToggleSystemFont
+                        )
+                    }
                 }
             },
             confirmButton = {

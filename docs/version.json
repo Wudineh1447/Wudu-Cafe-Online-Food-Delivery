@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 9,
-  "latestVersionName": "1.8",
-  "apkFile": "WuduCafe-v1.8.apk",
+  "latestVersionCode": 10,
+  "latestVersionName": "1.9",
+  "apkFile": "WuduCafe-v1.9.apk",
   "sizeLabel": "18.5 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.8.apk",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.9.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v1.8.apk",
-  "releaseNotes": "New circular black Wudu Cafe app icon with crisp centered Cafe logo.",
-  "updatedAt": "2026-12-22"
+  "directUrl": "WuduCafe-v1.9.apk",
+  "releaseNotes": "Added sleek Black & Brown theme toggle button across Get Started, Login, Customer, Admin & Rider screens.",
+  "updatedAt": "2026-12-27"
 }

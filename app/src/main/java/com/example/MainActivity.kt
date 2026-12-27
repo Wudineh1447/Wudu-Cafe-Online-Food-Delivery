@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -118,6 +119,7 @@ import com.example.ui.auth.signOutUser
 import com.example.ui.components.LiveNotificationBanner
 import com.example.ui.components.NotificationsBottomSheet
 import com.example.ui.components.PortalSwitcherSheet
+import com.example.ui.components.ThemeToggleCircleButton
 import com.example.ui.components.WuduAiBaristaSheet
 import com.example.ui.customer.CheckoutBottomSheet
 import com.example.ui.customer.CustomerAccountScreen
@@ -151,18 +153,31 @@ class MainActivity : FragmentActivity() {
         configureAppCheck(this, intent)
         WuduNotificationHelper.ensureChannels(this)
         handleNotificationIntent(intent)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
 
         val appPrefs = AppPreferences(this)
         setContent {
             var useSystemFont by remember { mutableStateOf(appPrefs.isUseSystemFont()) }
-            WuduCafeTheme(useSystemFont = useSystemFont) {
+            var useBlackTheme by remember { mutableStateOf(appPrefs.isBlackThemeEnabled()) }
+            WuduCafeTheme(
+                darkTheme = true,
+                useBlackTheme = useBlackTheme,
+                useSystemFont = useSystemFont
+            ) {
                 WuduCafeAppRoot(
                     appPrefs = appPrefs,
                     useSystemFont = useSystemFont,
                     onUseSystemFontChanged = { enabled ->
                         useSystemFont = enabled
                         appPrefs.setUseSystemFont(enabled)
+                    },
+                    useBlackTheme = useBlackTheme,
+                    onUseBlackThemeChanged = { enabled ->
+                        useBlackTheme = enabled
+                        appPrefs.setBlackThemeEnabled(enabled)
                     },
                     launchedTargetPortal = launchedTargetPortal,
                     onConsumedTargetPortal = { launchedTargetPortal = null }
@@ -188,6 +203,8 @@ fun WuduCafeAppRoot(
     appPrefs: AppPreferences,
     useSystemFont: Boolean,
     onUseSystemFontChanged: (Boolean) -> Unit,
+    useBlackTheme: Boolean,
+    onUseBlackThemeChanged: (Boolean) -> Unit,
     launchedTargetPortal: AppPortal? = null,
     onConsumedTargetPortal: () -> Unit = {}
 ) {
@@ -297,6 +314,8 @@ fun WuduCafeAppRoot(
     Box(modifier = Modifier.fillMaxSize()) {
         if (!hasSeenWelcome && currentUser == null && activeLocalAccount == null && !isBrowsingGuestMenu && !justSignedOut) {
             WelcomeScreen(
+                useBlackTheme = useBlackTheme,
+                onToggleTheme = { onUseBlackThemeChanged(!useBlackTheme) },
                 useSystemFont = useSystemFont,
                 onGetStarted = {
                     appPrefs.setHasSeenWelcome(true)
@@ -307,6 +326,8 @@ fun WuduCafeAppRoot(
         if (biometricEnabled && !sessionUnlocked) {
             BiometricLockScreen(
                 accountLabel = currentUser?.email ?: savedBioLabel,
+                useBlackTheme = useBlackTheme,
+                onToggleTheme = { onUseBlackThemeChanged(!useBlackTheme) },
                 onUnlocked = { sessionUnlocked = true },
                 onSignOut = performSignOut
             )
@@ -330,6 +351,8 @@ fun WuduCafeAppRoot(
                     },
                     useSystemFont = useSystemFont,
                     onUseSystemFontChanged = onUseSystemFontChanged,
+                    useBlackTheme = useBlackTheme,
+                    onToggleTheme = onUseBlackThemeChanged,
                     updateCheckState = updateCheckState,
                     onCheckForUpdates = { triggerUpdateCheck(true) },
                     onDownloadUpdate = downloadUpdate,
@@ -349,6 +372,8 @@ fun WuduCafeAppRoot(
         if (biometricEnabled && !sessionUnlocked) {
             BiometricLockScreen(
                 accountLabel = activeLocalAccount?.phoneE164 ?: savedBioLabel,
+                useBlackTheme = useBlackTheme,
+                onToggleTheme = { onUseBlackThemeChanged(!useBlackTheme) },
                 onUnlocked = { sessionUnlocked = true },
                 onSignOut = performSignOut
             )
@@ -371,6 +396,8 @@ fun WuduCafeAppRoot(
                     },
                     useSystemFont = useSystemFont,
                     onUseSystemFontChanged = onUseSystemFontChanged,
+                    useBlackTheme = useBlackTheme,
+                    onToggleTheme = onUseBlackThemeChanged,
                     updateCheckState = updateCheckState,
                     onCheckForUpdates = { triggerUpdateCheck(true) },
                     onDownloadUpdate = downloadUpdate,
@@ -408,6 +435,8 @@ fun WuduCafeAppRoot(
             onBiometricEnabledChanged = {},
             useSystemFont = useSystemFont,
             onUseSystemFontChanged = onUseSystemFontChanged,
+            useBlackTheme = useBlackTheme,
+            onToggleTheme = onUseBlackThemeChanged,
             updateCheckState = updateCheckState,
             onCheckForUpdates = { triggerUpdateCheck(true) },
             onDownloadUpdate = downloadUpdate,
@@ -434,6 +463,8 @@ fun WuduCafeAppRoot(
             savedAccountLabel = savedBioLabel,
             useSystemFont = useSystemFont,
             onToggleSystemFont = onUseSystemFontChanged,
+            useBlackTheme = useBlackTheme,
+            onToggleTheme = onUseBlackThemeChanged,
             onSavePendingRegistration = { name, phone ->
                 pendingRegName = name
                 pendingRegPhone = phone
@@ -591,6 +622,8 @@ fun WuduCafeAppRoot(
 @Composable
 private fun BiometricLockScreen(
     accountLabel: String,
+    useBlackTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onUnlocked: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -621,14 +654,24 @@ private fun BiometricLockScreen(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-                .widthIn(max = 420.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ThemeToggleCircleButton(
+                isBlackTheme = useBlackTheme,
+                onToggle = onToggleTheme,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 16.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp)
+                    .widthIn(max = 420.dp)
+                    .align(Alignment.Center),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Surface(
                 color = TerracottaPrimary.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(24.dp),
@@ -686,6 +729,7 @@ private fun BiometricLockScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Sign Out")
             }
+            }
         }
     }
 }
@@ -701,6 +745,8 @@ fun WuduCafeConnectedHost(
     onBiometricEnabledChanged: (Boolean) -> Unit,
     useSystemFont: Boolean,
     onUseSystemFontChanged: (Boolean) -> Unit,
+    useBlackTheme: Boolean = false,
+    onToggleTheme: (Boolean) -> Unit = {},
     updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
@@ -947,33 +993,41 @@ fun WuduCafeConnectedHost(
                         containerColor = MaterialTheme.colorScheme.background
                     ),
                     navigationIcon = {
-                        IconButton(
-                            onClick = { showNotificationsSheet = true },
-                            modifier = Modifier
-                                .padding(start = 4.dp)
-                                .testTag("top_notifications_bell")
-                        ) {
-                            if (totalUnreadNotifications > 0) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge {
-                                            Text(
-                                                text = if (totalUnreadNotifications > 99) "99+" else "$totalUnreadNotifications"
-                                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { showNotificationsSheet = true },
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .testTag("top_notifications_bell")
+                            ) {
+                                if (totalUnreadNotifications > 0) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge {
+                                                Text(
+                                                    text = if (totalUnreadNotifications > 99) "99+" else "$totalUnreadNotifications"
+                                                )
+                                            }
                                         }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Notifications,
+                                            contentDescription = "Notifications",
+                                            tint = portalAccent
+                                        )
                                     }
-                                ) {
+                                } else {
                                     Icon(
                                         imageVector = Icons.Rounded.Notifications,
                                         contentDescription = "Notifications",
-                                        tint = portalAccent
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            if (canSwitchPortals) {
+                                ThemeToggleCircleButton(
+                                    isBlackTheme = useBlackTheme,
+                                    onToggle = { onToggleTheme(!useBlackTheme) }
                                 )
                             }
                         }
@@ -1046,6 +1100,11 @@ fun WuduCafeConnectedHost(
                                     )
                                 }
                             }
+                        } else {
+                            ThemeToggleCircleButton(
+                                isBlackTheme = useBlackTheme,
+                                onToggle = { onToggleTheme(!useBlackTheme) }
+                            )
                         }
                         IconButton(
                             onClick = { showSignOutConfirm = true },

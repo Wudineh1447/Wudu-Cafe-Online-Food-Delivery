@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.ThemeToggleCircleButton
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.PoppinsFontFamily
 
@@ -65,6 +68,8 @@ private val WelcomeTitleShadow = Color(0xAA1F0E07)
 
 @Composable
 fun WelcomeScreen(
+    useBlackTheme: Boolean = false,
+    onToggleTheme: () -> Unit = {},
     useSystemFont: Boolean = false,
     onGetStarted: () -> Unit
 ) {
@@ -77,15 +82,30 @@ fun WelcomeScreen(
     val titleFamily = if (useSystemFont) FontFamily.Default else PlayfairDisplayFontFamily
     val buttonFamily = if (useSystemFont) FontFamily.Default else PoppinsFontFamily
 
+    val bgBase = if (useBlackTheme) Color.Black else WelcomeWarmEspressoTop
+    val topOverlay = if (useBlackTheme) Color.Black.copy(alpha = 0.68f) else WelcomeWarmEspressoTop.copy(alpha = 0.28f)
+    val midOverlay = if (useBlackTheme) Color(0xFF050505).copy(alpha = 0.56f) else WelcomeWarmEspressoMid.copy(alpha = 0.34f)
+    val centerOverlay = if (useBlackTheme) Color.Black.copy(alpha = 0.22f) else WelcomeWarmEspressoMid.copy(alpha = 0.08f)
+    val lowerMidOverlay = if (useBlackTheme) Color.Black.copy(alpha = 0.34f) else WelcomeWarmEspressoBottom.copy(alpha = 0.14f)
+    val bottomOverlay = if (useBlackTheme) Color.Black.copy(alpha = 0.78f) else WelcomeWarmEspressoBottom.copy(alpha = 0.46f)
+    val imageFilter = remember(useBlackTheme) {
+        if (useBlackTheme) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.28f) })
+        } else {
+            null
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(WelcomeWarmEspressoTop)
+            .background(bgBase)
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_welcome_bg),
             contentDescription = stringResource(id = R.string.welcome_background_cd),
             contentScale = ContentScale.Crop,
+            colorFilter = imageFilter,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -94,11 +114,11 @@ fun WelcomeScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to WelcomeWarmEspressoTop.copy(alpha = 0.28f),
-                        0.32f to WelcomeWarmEspressoMid.copy(alpha = 0.34f),
-                        0.55f to WelcomeWarmEspressoMid.copy(alpha = 0.08f),
-                        0.78f to WelcomeWarmEspressoBottom.copy(alpha = 0.14f),
-                        1.0f to WelcomeWarmEspressoBottom.copy(alpha = 0.46f)
+                        0.0f to topOverlay,
+                        0.32f to midOverlay,
+                        0.55f to centerOverlay,
+                        0.78f to lowerMidOverlay,
+                        1.0f to bottomOverlay
                     )
                 )
         )
@@ -117,6 +137,15 @@ fun WelcomeScreen(
                 isCompactHeight -> 34.sp
                 else -> 40.sp
             }
+
+            // Sleek circular crescent-moon / sun theme switcher in the top-right corner
+            ThemeToggleCircleButton(
+                isBlackTheme = useBlackTheme,
+                onToggle = onToggleTheme,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp)
+            )
 
             Column(
                 modifier = Modifier
@@ -179,7 +208,7 @@ fun WelcomeScreen(
                                 letterSpacing = 3.sp,
                                 color = WelcomeWarmWhite,
                                 shadow = Shadow(
-                                    color = WelcomeTitleShadow,
+                                    color = if (useBlackTheme) Color.Black.copy(alpha = 0.85f) else WelcomeTitleShadow,
                                     offset = Offset(0f, 4f),
                                     blurRadius = 14f
                                 )

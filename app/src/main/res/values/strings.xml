@@ -9,4 +9,6 @@
     <string name="get_started_button">Get Started</string>
     <string name="welcome_logo_cd">Wudu Cafe logo</string>
     <string name="welcome_background_cd">Warm coffee table with open book, latte, and glass of water</string>
+    <string name="switch_to_black_theme">Switch to black theme</string>
+    <string name="switch_to_brown_theme">Switch to brown coffee theme</string>
 </resources>
