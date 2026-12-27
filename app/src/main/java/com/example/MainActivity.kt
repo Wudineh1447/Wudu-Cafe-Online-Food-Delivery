@@ -1024,7 +1024,7 @@ fun WuduCafeConnectedHost(
                                     )
                                 }
                             }
-                            if (canSwitchPortals) {
+                            if (canSwitchPortals && activePortal == AppPortal.RIDER) {
                                 ThemeToggleCircleButton(
                                     isBlackTheme = useBlackTheme,
                                     onToggle = { onToggleTheme(!useBlackTheme) }
@@ -1100,7 +1100,7 @@ fun WuduCafeConnectedHost(
                                     )
                                 }
                             }
-                        } else {
+                        } else if (activePortal == AppPortal.RIDER) {
                             ThemeToggleCircleButton(
                                 isBlackTheme = useBlackTheme,
                                 onToggle = { onToggleTheme(!useBlackTheme) }
@@ -1260,6 +1260,7 @@ fun WuduCafeConnectedHost(
                                         biometricEnabled = biometricEnabled,
                                         biometricAvailability = biometricAvailability,
                                         useSystemFont = useSystemFont,
+                                        useBlackTheme = useBlackTheme,
                                         updateCheckState = updateCheckState,
                                         onSwitchToRider = {
                                             if (isRiderUnlocked) {
@@ -1268,6 +1269,7 @@ fun WuduCafeConnectedHost(
                                         },
                                         onToggleBiometric = toggleBiometricAction,
                                         onToggleSystemFont = onUseSystemFontChanged,
+                                        onToggleTheme = onToggleTheme,
                                         onCheckForUpdates = onCheckForUpdates,
                                         onDownloadUpdate = onDownloadUpdate,
                                         onSaveAddress = { label, sub, street, land, phone, def, lat, lng, done ->
@@ -1317,9 +1319,11 @@ fun WuduCafeConnectedHost(
                                         biometricEnabled = biometricEnabled,
                                         biometricAvailability = biometricAvailability,
                                         useSystemFont = useSystemFont,
+                                        useBlackTheme = useBlackTheme,
                                         updateCheckState = updateCheckState,
                                         onToggleBiometric = toggleAdminBiometric,
                                         onToggleSystemFont = onUseSystemFontChanged,
+                                        onToggleTheme = onToggleTheme,
                                         onCheckForUpdates = onCheckForUpdates,
                                         onDownloadUpdate = onDownloadUpdate,
                                         onGenerateBrief = { orders -> aiViewModel.generateAdminBrief(orders) },
@@ -1345,9 +1349,11 @@ fun WuduCafeConnectedHost(
                                         biometricEnabled = biometricEnabled,
                                         biometricAvailability = biometricAvailability,
                                         useSystemFont = useSystemFont,
+                                        useBlackTheme = useBlackTheme,
                                         updateCheckState = updateCheckState,
                                         onToggleBiometric = toggleAdminBiometric,
                                         onToggleSystemFont = onUseSystemFontChanged,
+                                        onToggleTheme = onToggleTheme,
                                         onCheckForUpdates = onCheckForUpdates,
                                         onDownloadUpdate = onDownloadUpdate,
                                         onSeedMenu = { viewModel.seedCatalog() },

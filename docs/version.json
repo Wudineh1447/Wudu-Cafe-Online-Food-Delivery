@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 10,
-  "latestVersionName": "1.9",
-  "apkFile": "WuduCafe-v1.9.apk",
+  "latestVersionCode": 11,
+  "latestVersionName": "2.0",
+  "apkFile": "WuduCafe-v2.0.apk",
   "sizeLabel": "18.5 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v1.9.apk",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.0.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v1.9.apk",
-  "releaseNotes": "Added sleek Black & Brown theme toggle button across Get Started, Login, Customer, Admin & Rider screens.",
+  "directUrl": "WuduCafe-v2.0.apk",
+  "releaseNotes": "Moved the Black/Brown theme toggle into Customer Account and Admin Menu & Fleet Settings for a clean uncrowded top bar.",
   "updatedAt": "2026-12-27"
 }

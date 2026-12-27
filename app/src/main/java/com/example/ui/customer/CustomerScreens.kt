@@ -2066,9 +2066,11 @@ fun CustomerAccountScreen(
     biometricEnabled: Boolean = false,
     biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
     useSystemFont: Boolean = true,
+    useBlackTheme: Boolean = false,
     updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     onToggleBiometric: (Boolean) -> Unit = {},
     onToggleSystemFont: (Boolean) -> Unit = {},
+    onToggleTheme: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onSwitchToRider: () -> Unit = {},
@@ -2102,8 +2104,9 @@ fun CustomerAccountScreen(
     ) {
         item {
             Surface(
-                color = EspressoDark,
+                color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2270,14 +2273,17 @@ fun CustomerAccountScreen(
         // Security, Display & App Updates Settings
         item {
             SecurityDisplayAndUpdateSettingsCard(
-                title = "Customer Settings • Security, Font & Updates",
+                title = "Customer Settings • Theme, Font & Updates",
                 portalLabel = "Customer Portal",
                 biometricEnabled = biometricEnabled,
                 biometricAvailability = biometricAvailability,
                 useSystemFont = useSystemFont,
+                showThemeToggle = true,
+                useBlackTheme = useBlackTheme,
                 updateCheckState = updateCheckState,
                 onToggleBiometric = onToggleBiometric,
                 onToggleSystemFont = onToggleSystemFont,
+                onToggleTheme = onToggleTheme,
                 onCheckForUpdates = onCheckForUpdates,
                 onDownloadUpdate = onDownloadUpdate
             )

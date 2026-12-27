@@ -132,9 +132,11 @@ fun AdminOrdersScreen(
     biometricEnabled: Boolean = false,
     biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
     useSystemFont: Boolean = true,
+    useBlackTheme: Boolean = false,
     updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     onToggleBiometric: (Boolean) -> Unit = {},
     onToggleSystemFont: (Boolean) -> Unit = {},
+    onToggleTheme: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onGenerateBrief: (List<Order>) -> Unit,
@@ -437,14 +439,17 @@ fun AdminOrdersScreen(
                     .padding(bottom = 16.dp)
             ) {
                 SecurityDisplayAndUpdateSettingsCard(
-                    title = "Admin Settings • Security, Font & Updates",
+                    title = "Admin Settings • Theme, Font & Updates",
                     portalLabel = "Admin Portal",
                     biometricEnabled = biometricEnabled,
                     biometricAvailability = biometricAvailability,
                     useSystemFont = useSystemFont,
+                    showThemeToggle = true,
+                    useBlackTheme = useBlackTheme,
                     updateCheckState = updateCheckState,
                     onToggleBiometric = onToggleBiometric,
                     onToggleSystemFont = onToggleSystemFont,
+                    onToggleTheme = onToggleTheme,
                     onCheckForUpdates = onCheckForUpdates,
                     onDownloadUpdate = onDownloadUpdate
                 )
@@ -870,9 +875,11 @@ fun AdminMenuAndRidersScreen(
     biometricEnabled: Boolean = false,
     biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
     useSystemFont: Boolean = true,
+    useBlackTheme: Boolean = false,
     updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     onToggleBiometric: (Boolean) -> Unit = {},
     onToggleSystemFont: (Boolean) -> Unit = {},
+    onToggleTheme: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit = { _, _ -> },
     onSeedMenu: () -> Unit,
@@ -916,14 +923,17 @@ fun AdminMenuAndRidersScreen(
         }
         item {
             SecurityDisplayAndUpdateSettingsCard(
-                title = "Admin Settings • Security, Font & Updates",
+                title = "Admin Settings • Theme, Font & Updates",
                 portalLabel = "Admin Portal",
                 biometricEnabled = biometricEnabled,
                 biometricAvailability = biometricAvailability,
                 useSystemFont = useSystemFont,
+                showThemeToggle = true,
+                useBlackTheme = useBlackTheme,
                 updateCheckState = updateCheckState,
                 onToggleBiometric = onToggleBiometric,
                 onToggleSystemFont = onToggleSystemFont,
+                onToggleTheme = onToggleTheme,
                 onCheckForUpdates = onCheckForUpdates,
                 onDownloadUpdate = onDownloadUpdate
             )

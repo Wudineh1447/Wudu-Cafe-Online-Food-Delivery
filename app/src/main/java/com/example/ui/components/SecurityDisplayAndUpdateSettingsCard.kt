@@ -54,9 +54,12 @@ fun SecurityDisplayAndUpdateSettingsCard(
     biometricEnabled: Boolean,
     biometricAvailability: BiometricAvailability,
     useSystemFont: Boolean,
+    showThemeToggle: Boolean = false,
+    useBlackTheme: Boolean = false,
     updateCheckState: AppUpdateCheckState,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleSystemFont: (Boolean) -> Unit,
+    onToggleTheme: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppUpdateInfo, Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -183,6 +186,46 @@ fun SecurityDisplayAndUpdateSettingsCard(
                     onCheckedChange = onToggleSystemFont,
                     modifier = Modifier.testTag("settings_system_font_switch")
                 )
+            }
+
+            if (showThemeToggle) {
+                HorizontalDivider()
+
+                // App Background Theme (Espresso Brown <-> True Black)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "App Background Theme",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (useBlackTheme) {
+                                    "True black background active • Tap icon for Brown"
+                                } else {
+                                    "Warm coffee brown active • Tap icon for Black"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    ThemeToggleCircleButton(
+                        isBlackTheme = useBlackTheme,
+                        onToggle = { onToggleTheme(!useBlackTheme) },
+                        modifier = Modifier.testTag("settings_theme_toggle_button")
+                    )
+                }
             }
 
             HorizontalDivider()
