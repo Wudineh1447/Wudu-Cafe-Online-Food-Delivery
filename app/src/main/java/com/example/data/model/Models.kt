@@ -347,3 +347,104 @@ data class WishlistItem(
     val imageKey: String = "coffee",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
+
+// --- OWNER-ONLY EXECUTIVE MODELS ---
+
+enum class EmployeeRole(val label: String) {
+    BARISTA("Barista"),
+    CHEF("Chef / Kitchen"),
+    WAITER("Waiter / Server"),
+    CASHIER("Cashier"),
+    CLEANER("Cleaner"),
+    MANAGER("Manager"),
+    RIDER("Rider"),
+    OTHER("Other");
+
+    companion object {
+        fun fromRaw(raw: String?): EmployeeRole =
+            entries.firstOrNull { it.name == raw } ?: OTHER
+    }
+}
+
+enum class ExpenseCategory(val label: String) {
+    SUPPLIES("Supplies & Coffee"),
+    SALARY("Salaries"),
+    RENT("Rent"),
+    UTILITIES("Water / Power / Net"),
+    MAINTENANCE("Maintenance"),
+    OTHER("Other");
+
+    companion object {
+        fun fromRaw(raw: String?): ExpenseCategory =
+            entries.firstOrNull { it.name == raw } ?: OTHER
+    }
+}
+
+enum class IncomeSource(val label: String) {
+    WALK_IN("Walk-In Sales"),
+    CATERING("Catering / Events"),
+    WHOLESALE("Wholesale Beans"),
+    OTHER("Other");
+
+    companion object {
+        fun fromRaw(raw: String?): IncomeSource =
+            entries.firstOrNull { it.name == raw } ?: WALK_IN
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AdminUserRecord(
+    @DocumentId val id: String = "",
+    val adminId: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CafeEmployee(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val role: String = EmployeeRole.BARISTA.name,
+    val phone: String = "",
+    val monthlySalaryEtb: Double = 0.0,
+    val active: Boolean = true,
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedRole(): EmployeeRole = EmployeeRole.fromRaw(role)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CafeExpense(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val category: String = ExpenseCategory.SUPPLIES.name,
+    val amountEtb: Double = 0.0,
+    val notes: String = "",
+    val recordedByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedCategory(): ExpenseCategory = ExpenseCategory.fromRaw(category)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class ManualIncomeRecord(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val source: String = IncomeSource.WALK_IN.name,
+    val amountEtb: Double = 0.0,
+    val notes: String = "",
+    val recordedByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedSource(): IncomeSource = IncomeSource.fromRaw(source)
+}
+

@@ -3,12 +3,19 @@ package com.example.ui.state
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.model.AdminUserRecord
 import com.example.data.model.AppNotification
 import com.example.data.model.AppPortal
 import com.example.data.model.CafeCategory
+import com.example.data.model.CafeEmployee
+import com.example.data.model.CafeExpense
 import com.example.data.model.CartItem
 import com.example.data.model.DeliveryAddress
 import com.example.data.model.DeliveryPersonnel
+import com.example.data.model.EmployeeRole
+import com.example.data.model.ExpenseCategory
+import com.example.data.model.IncomeSource
+import com.example.data.model.ManualIncomeRecord
 import com.example.data.model.MenuProduct
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
@@ -71,6 +78,7 @@ class WuduCafeViewModel(
     private var initializedAdminNotifs = false
 
     val isBootstrappedAdmin: Boolean = repository.isBootstrappedAdmin()
+    val isOwner: Boolean = repository.isOwner()
 
     val userProfile: StateFlow<UserProfile?> = repository.observeUserProfile(currentUserId)
         .catch { error ->
@@ -81,7 +89,11 @@ class WuduCafeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     val isAdmin: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), isBootstrappedAdmin)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            isBootstrappedAdmin || isOwner
+        )
 
     val riderProfile: StateFlow<DeliveryPersonnel?> = repository.observeRiderProfile(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
@@ -174,12 +186,49 @@ class WuduCafeViewModel(
 
     val adminCustomers: StateFlow<UiState<List<UserProfile>>> = isAdmin
         .flatMapLatest { admin ->
-            if (!admin || !isBootstrappedAdmin) flowOf(UiState.Success(emptyList()))
+            if (!admin || (!isBootstrappedAdmin && !isOwner)) flowOf(UiState.Success(emptyList()))
             else repository.observeCustomersForAdmin()
                 .map<List<UserProfile>, UiState<List<UserProfile>>> { UiState.Success(it) }
                 .catch { emit(UiState.Success(emptyList())) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Success(emptyList()))
+
+    // Owner-only executive streams (strictly attached only for verified wlakew5@gmail.com)
+    val ownerAdmins: StateFlow<UiState<List<AdminUserRecord>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeAllAdminsForOwner()
+            .map<List<AdminUserRecord>, UiState<List<AdminUserRecord>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load admins")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
+    val ownerEmployees: StateFlow<UiState<List<CafeEmployee>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeEmployeesForOwner()
+            .map<List<CafeEmployee>, UiState<List<CafeEmployee>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load employees")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
+    val ownerExpenses: StateFlow<UiState<List<CafeExpense>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeExpensesForOwner()
+            .map<List<CafeExpense>, UiState<List<CafeExpense>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load expenses")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
+    val ownerManualIncomes: StateFlow<UiState<List<ManualIncomeRecord>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeManualIncomesForOwner()
+            .map<List<ManualIncomeRecord>, UiState<List<ManualIncomeRecord>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load income records")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
 
     // Connected Rider streams (only attached when riderProfile?.approved == true)
     val availablePickups: StateFlow<UiState<List<Order>>> = riderProfile
@@ -203,7 +252,7 @@ class WuduCafeViewModel(
     init {
         viewModelScope.launch {
             repository.ensureUserProfile().onSuccess { profile ->
-                if (isBootstrappedAdmin) {
+                if (isBootstrappedAdmin || isOwner) {
                     repository.seedInitialCatalogIfEmpty()
                 } else if (profile.parsedRole() == com.example.data.model.UserRole.RIDER) {
                     _activePortal.value = AppPortal.RIDER
@@ -710,6 +759,136 @@ class WuduCafeViewModel(
             repository.riderMarkDelivered(order, rider)
                 .onSuccess { _events.tryEmit("Delivered ${order.orderNumber}!") }
                 .onFailure { _events.tryEmit(it.message ?: "Could not mark delivered") }
+        }
+    }
+
+    // --- OWNER-ONLY EXECUTIVE ACTIONS ---
+
+    fun ownerHireAdmin(uid: String, email: String, displayName: String, onDone: () -> Unit) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.ownerHireAdmin(uid, email, displayName)
+                .onSuccess {
+                    _events.tryEmit("Admin hired: $displayName ($email)")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to hire admin") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun ownerRevokeAdmin(adminUid: String) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.ownerRevokeAdmin(adminUid)
+                .onSuccess { _events.tryEmit("Admin access removed") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to remove admin") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun ownerSaveEmployee(
+        id: String?,
+        name: String,
+        role: EmployeeRole,
+        phone: String,
+        monthlySalaryEtb: Double,
+        active: Boolean,
+        notes: String,
+        onDone: () -> Unit
+    ) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.ownerSaveEmployee(id, name, role, phone, monthlySalaryEtb, active, notes)
+                .onSuccess {
+                    _events.tryEmit(if (id.isNullOrBlank()) "Employee added" else "Employee updated")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to save employee") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun ownerToggleEmployeeActive(employee: CafeEmployee) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            repository.ownerToggleEmployeeActive(employee)
+                .onSuccess {
+                    _events.tryEmit("${employee.name} marked ${if (!employee.active) "active" else "inactive"}")
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to update employee status") }
+        }
+    }
+
+    fun ownerDeleteEmployee(employeeId: String) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            repository.ownerDeleteEmployee(employeeId)
+                .onSuccess { _events.tryEmit("Employee removed") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to remove employee") }
+        }
+    }
+
+    fun ownerSaveExpense(
+        id: String?,
+        title: String,
+        category: ExpenseCategory,
+        amountEtb: Double,
+        notes: String,
+        onDone: () -> Unit
+    ) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.ownerSaveExpense(id, title, category, amountEtb, notes)
+                .onSuccess {
+                    _events.tryEmit(if (id.isNullOrBlank()) "Expense recorded" else "Expense updated")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to save expense") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun ownerDeleteExpense(expenseId: String) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            repository.ownerDeleteExpense(expenseId)
+                .onSuccess { _events.tryEmit("Expense deleted") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to delete expense") }
+        }
+    }
+
+    fun ownerSaveManualIncome(
+        id: String?,
+        title: String,
+        source: IncomeSource,
+        amountEtb: Double,
+        notes: String,
+        onDone: () -> Unit
+    ) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            repository.ownerSaveManualIncome(id, title, source, amountEtb, notes)
+                .onSuccess {
+                    _events.tryEmit(if (id.isNullOrBlank()) "Income recorded" else "Income updated")
+                    onDone()
+                }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to save income") }
+            _isSubmitting.value = false
+        }
+    }
+
+    fun ownerDeleteManualIncome(incomeId: String) {
+        if (!isOwner) return
+        viewModelScope.launch {
+            repository.ownerDeleteManualIncome(incomeId)
+                .onSuccess { _events.tryEmit("Income record deleted") }
+                .onFailure { _events.tryEmit(it.message ?: "Failed to delete income") }
         }
     }
 

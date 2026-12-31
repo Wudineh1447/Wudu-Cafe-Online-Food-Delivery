@@ -23,14 +23,23 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isOwner() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'wlakew5@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
     function isBootstrappedAdmin() {
       return isSignedIn() &&
+        'email' in request.auth.token &&
         request.auth.token.email == 'wudinehlakew@gmail.com' &&
         request.auth.token.email_verified == true;
     }
 
     function isAdmin() {
-      return isBootstrappedAdmin() ||
+      return isOwner() ||
+        isBootstrappedAdmin() ||
         (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
@@ -226,10 +235,44 @@ service cloud.firestore {
         data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidEmployee(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.role in ['BARISTA', 'CHEF', 'WAITER', 'CASHIER', 'CLEANER', 'MANAGER', 'RIDER', 'OTHER'] &&
+        data.phone is string && data.phone.size() <= 25 &&
+        (data.monthlySalaryEtb is int || data.monthlySalaryEtb is float) &&
+        data.monthlySalaryEtb >= 0 && data.monthlySalaryEtb <= 1000000 &&
+        data.active is bool &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExpense(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.category in ['SUPPLIES', 'SALARY', 'RENT', 'UTILITIES', 'MAINTENANCE', 'OTHER'] &&
+        (data.amountEtb is int || data.amountEtb is float) &&
+        data.amountEtb > 0 && data.amountEtb <= 10000000 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.recordedByUid is string && data.recordedByUid == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidManualIncome(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.source in ['WALK_IN', 'CATERING', 'WHOLESALE', 'OTHER'] &&
+        (data.amountEtb is int || data.amountEtb is float) &&
+        data.amountEtb > 0 && data.amountEtb <= 10000000 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.recordedByUid is string && data.recordedByUid == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- COLLECTION RULES ---
 
     match /users/{userId} {
-      allow list: if isSignedIn() && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isBootstrappedAdmin() || isOwner());
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(userId) &&
@@ -237,7 +280,7 @@ service cloud.firestore {
         incoming().userId == request.auth.uid &&
         incoming().keys().hasAll(['userId', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
-        (incoming().role == 'CUSTOMER' || (incoming().role == 'ADMIN' && isBootstrappedAdmin())) &&
+        (incoming().role == 'CUSTOMER' || (incoming().role == 'ADMIN' && (isBootstrappedAdmin() || isOwner()))) &&
         isValidUser(incoming());
       allow update: if isSignedIn() &&
         isValidId(userId) &&
@@ -307,7 +350,7 @@ service cloud.firestore {
     }
 
     match /admin_notifications/{notificationId} {
-      allow list: if isBootstrappedAdmin();
+      allow list: if isBootstrappedAdmin() || isOwner();
       allow get, delete: if isAdmin() && isValidId(notificationId);
       allow create: if isSignedIn() &&
         isValidId(notificationId) &&
@@ -340,25 +383,25 @@ service cloud.firestore {
     }
 
     match /admins/{adminId} {
-      allow list: if isBootstrappedAdmin();
+      allow list: if isBootstrappedAdmin() || isOwner();
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
-      allow create: if isBootstrappedAdmin() &&
+      allow create: if (isBootstrappedAdmin() || isOwner()) &&
         isValidId(adminId) &&
         incoming().adminId == adminId &&
         incoming().keys().hasAll(['adminId', 'email', 'displayName', 'createdAt']) &&
         incoming().keys().hasOnly(['adminId', 'email', 'displayName', 'createdAt']) &&
         isValidAdminDoc(incoming());
-      allow update: if isBootstrappedAdmin() &&
+      allow update: if (isBootstrappedAdmin() || isOwner()) &&
         isValidId(adminId) &&
         incoming().adminId == existing().adminId &&
         incoming().createdAt == existing().createdAt &&
         isValidAdminDoc(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName']);
-      allow delete: if isBootstrappedAdmin() && isValidId(adminId);
+      allow delete: if (isBootstrappedAdmin() || isOwner()) && isValidId(adminId);
     }
 
     match /delivery_personnel/{riderId} {
-      allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isBootstrappedAdmin() || isOwner());
       allow get: if isSignedIn() && isValidId(riderId) && (request.auth.uid == riderId || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(riderId) &&
@@ -382,7 +425,7 @@ service cloud.firestore {
     }
 
     match /categories/{categoryId} {
-      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin() || isOwner());
       allow get: if isSignedIn() && isValidId(categoryId) && (resource.data.active == true || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(categoryId) &&
@@ -400,7 +443,7 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
-      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin() || isOwner());
       allow get: if isSignedIn() && isValidId(productId) && (resource.data.active == true || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(productId) &&
@@ -418,7 +461,7 @@ service cloud.firestore {
     }
 
     match /promotions/{promotionId} {
-      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin() || isOwner());
       allow get: if isSignedIn() && isValidId(promotionId) && (resource.data.active == true || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(promotionId) &&
@@ -440,6 +483,7 @@ service cloud.firestore {
         resource.data.customerId == request.auth.uid ||
         resource.data.riderId == request.auth.uid ||
         isBootstrappedAdmin() ||
+        isOwner() ||
         (resource.data.status == 'READY_FOR_PICKUP' && request.auth.uid in resource.data.eligibleRiderUids)
       );
       allow get: if isSignedIn() && isValidId(orderId) && (
@@ -463,7 +507,6 @@ service cloud.firestore {
         isValidOrder(incoming());
       allow update: if isSignedIn() &&
         isValidId(orderId) &&
-        isValidOrder(incoming()) &&
         incoming().customerId == existing().customerId &&
         incoming().orderNumber == existing().orderNumber &&
         incoming().createdAt == existing().createdAt &&
@@ -508,12 +551,13 @@ service cloud.firestore {
            existing().reviewed == false &&
            incoming().reviewed == true &&
            incoming().diff(existing()).affectedKeys().hasOnly(['reviewed', 'updatedAt']))
-        );
+        ) &&
+        isValidOrder(incoming());
       allow delete: if false;
     }
 
     match /payments/{paymentId} {
-      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isBootstrappedAdmin() || isOwner());
       allow get: if isSignedIn() && isValidId(paymentId) && (resource.data.customerId == request.auth.uid || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(paymentId) &&
@@ -546,6 +590,55 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
         get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerId == request.auth.uid;
       allow update, delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // --- OWNER-ONLY COLLECTIONS (STRICTLY wlakew5@gmail.com VERIFIED) ---
+
+    match /employees/{employeeId} {
+      allow list: if isOwner();
+      allow get, delete: if isOwner() && isValidId(employeeId);
+      allow create: if isOwner() &&
+        isValidId(employeeId) &&
+        incoming().keys().hasAll(['name', 'role', 'phone', 'monthlySalaryEtb', 'active', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'role', 'phone', 'monthlySalaryEtb', 'active', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidEmployee(incoming());
+      allow update: if isOwner() &&
+        isValidId(employeeId) &&
+        incoming().createdAt == existing().createdAt &&
+        isValidEmployee(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'phone', 'monthlySalaryEtb', 'active', 'notes', 'updatedAt']);
+    }
+
+    match /expenses/{expenseId} {
+      allow list: if isOwner();
+      allow get, delete: if isOwner() && isValidId(expenseId);
+      allow create: if isOwner() &&
+        isValidId(expenseId) &&
+        incoming().keys().hasAll(['title', 'category', 'amountEtb', 'notes', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'category', 'amountEtb', 'notes', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        isValidExpense(incoming());
+      allow update: if isOwner() &&
+        isValidId(expenseId) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidExpense(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amountEtb', 'notes', 'updatedAt']);
+    }
+
+    match /incomes/{incomeId} {
+      allow list: if isOwner();
+      allow get, delete: if isOwner() && isValidId(incomeId);
+      allow create: if isOwner() &&
+        isValidId(incomeId) &&
+        incoming().keys().hasAll(['title', 'source', 'amountEtb', 'notes', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'source', 'amountEtb', 'notes', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        isValidManualIncome(incoming());
+      allow update: if isOwner() &&
+        isValidId(incomeId) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidManualIncome(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'source', 'amountEtb', 'notes', 'updatedAt']);
     }
   }
 }

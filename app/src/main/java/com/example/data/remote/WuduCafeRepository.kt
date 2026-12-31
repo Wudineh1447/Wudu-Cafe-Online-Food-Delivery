@@ -1,11 +1,18 @@
 package com.example.data.remote
 
+import com.example.data.model.AdminUserRecord
 import com.example.data.model.AppNotification
 import com.example.data.model.AppPortal
 import com.example.data.model.CafeCategory
+import com.example.data.model.CafeEmployee
+import com.example.data.model.CafeExpense
 import com.example.data.model.CartItem
 import com.example.data.model.DeliveryAddress
 import com.example.data.model.DeliveryPersonnel
+import com.example.data.model.EmployeeRole
+import com.example.data.model.ExpenseCategory
+import com.example.data.model.IncomeSource
+import com.example.data.model.ManualIncomeRecord
 import com.example.data.model.MenuProduct
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
@@ -42,16 +49,24 @@ class WuduCafeRepository(
 ) {
     companion object {
         const val BOOTSTRAPPED_ADMIN_EMAIL = "wudinehlakew@gmail.com"
+        const val OWNER_EMAIL = "wlakew5@gmail.com"
     }
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
             ?: throw IllegalStateException("Please sign in with Google before continuing.")
 
+    fun isOwner(): Boolean {
+        val user = auth.currentUser ?: return false
+        return user.email.equals(OWNER_EMAIL, ignoreCase = true) && user.isEmailVerified
+    }
+
     fun isBootstrappedAdmin(): Boolean {
         val user = auth.currentUser ?: return false
         return user.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && user.isEmailVerified
     }
+
+    private fun hasElevatedListAccess(): Boolean = isBootstrappedAdmin() || isOwner()
 
     private fun fmtEtb(amount: Double): String = "${amount.toLong()} ETB"
 
@@ -123,7 +138,7 @@ class WuduCafeRepository(
                 Result.success(existing)
             }
         } else {
-            val initialRole = if (isBootstrappedAdmin()) UserRole.ADMIN.name else UserRole.CUSTOMER.name
+            val initialRole = if (hasElevatedListAccess()) UserRole.ADMIN.name else UserRole.CUSTOMER.name
             val displayName = cleanPendingName.ifEmpty {
                 user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore("@") ?: "Wudu Guest"
             }.take(80)
@@ -187,11 +202,11 @@ class WuduCafeRepository(
     fun observeIsAdminDoc(userId: String): Flow<Boolean> =
         db.collection("admins").document(userId)
             .snapshots()
-            .map { snap -> snap.exists() || isBootstrappedAdmin() }
+            .map { snap -> snap.exists() || hasElevatedListAccess() }
             .catch { error ->
                 val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
-                emit(isBootstrappedAdmin())
+                emit(hasElevatedListAccess())
             }
 
     fun observeRiderProfile(userId: String): Flow<DeliveryPersonnel?> =
@@ -209,7 +224,7 @@ class WuduCafeRepository(
     // --- MENU CATALOG: CATEGORIES, PRODUCTS, PROMOTIONS ---
 
     fun observeCategories(includeInactive: Boolean): Flow<List<CafeCategory>> {
-        val query = if (includeInactive && isBootstrappedAdmin()) {
+        val query = if (includeInactive && hasElevatedListAccess()) {
             db.collection("categories")
         } else {
             db.collection("categories").whereEqualTo("active", true)
@@ -228,7 +243,7 @@ class WuduCafeRepository(
     }
 
     fun observeProducts(includeInactive: Boolean): Flow<List<MenuProduct>> {
-        val query = if (includeInactive && isBootstrappedAdmin()) {
+        val query = if (includeInactive && hasElevatedListAccess()) {
             db.collection("products")
         } else {
             db.collection("products").whereEqualTo("active", true)
@@ -247,7 +262,7 @@ class WuduCafeRepository(
     }
 
     fun observePromotions(includeInactive: Boolean): Flow<List<Promotion>> {
-        val query = if (includeInactive && isBootstrappedAdmin()) {
+        val query = if (includeInactive && hasElevatedListAccess()) {
             db.collection("promotions")
         } else {
             db.collection("promotions").whereEqualTo("active", true)
@@ -1730,6 +1745,344 @@ class WuduCafeRepository(
         throw e
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.UPDATE, "orders/${order.id}")
+        Result.failure(e)
+    }
+
+    // --- OWNER-ONLY EXECUTIVE OPERATIONS (STRICTLY wlakew5@gmail.com) ---
+
+    private fun requireOwner(): String {
+        val uid = requireUserId()
+        check(isOwner()) { "Owner access required." }
+        return uid
+    }
+
+    fun observeAllAdminsForOwner(): Flow<List<AdminUserRecord>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("admins")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AdminUserRecord::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.displayName.lowercase() }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "admins")
+                    throw error
+                }
+        )
+    }
+
+    suspend fun ownerHireAdmin(
+        adminUid: String,
+        email: String,
+        displayName: String
+    ): Result<Unit> = try {
+        requireOwner()
+        val cleanUid = adminUid.trim()
+        val cleanEmail = email.trim().lowercase().take(120)
+        val cleanName = displayName.trim().take(80)
+        require(cleanUid.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$"))) { "Invalid user UID format." }
+        require(cleanEmail.length >= 3 && cleanEmail.contains("@")) { "Enter a valid Gmail/email address." }
+        require(cleanName.isNotEmpty()) { "Admin display name is required." }
+
+        db.collection("admins").document(cleanUid).set(
+            mapOf(
+                "adminId" to cleanUid,
+                "email" to cleanEmail,
+                "displayName" to cleanName,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+
+        runCatching {
+            val userRef = db.collection("users").document(cleanUid)
+            if (userRef.get().await().exists()) {
+                userRef.update(
+                    mapOf(
+                        "role" to UserRole.ADMIN.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "admins/$adminUid")
+        Result.failure(e)
+    }
+
+    suspend fun ownerRevokeAdmin(adminUid: String): Result<Unit> = try {
+        requireOwner()
+        val cleanUid = adminUid.trim()
+        require(cleanUid.isNotBlank()) { "Invalid admin ID." }
+        db.collection("admins").document(cleanUid).delete().await()
+        runCatching {
+            val userRef = db.collection("users").document(cleanUid)
+            if (userRef.get().await().exists()) {
+                userRef.update(
+                    mapOf(
+                        "role" to UserRole.CUSTOMER.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, "admins/$adminUid")
+        Result.failure(e)
+    }
+
+    fun observeEmployeesForOwner(): Flow<List<CafeEmployee>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("employees")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(200)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CafeEmployee::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(compareByDescending<CafeEmployee> { it.active }.thenBy { it.name.lowercase() })
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "employees")
+                    throw error
+                }
+        )
+    }
+
+    suspend fun ownerSaveEmployee(
+        employeeId: String?,
+        name: String,
+        role: EmployeeRole,
+        phone: String,
+        monthlySalaryEtb: Double,
+        active: Boolean,
+        notes: String
+    ): Result<Unit> = try {
+        requireOwner()
+        val cleanName = name.trim().take(80)
+        val cleanPhone = phone.trim().take(25)
+        val cleanNotes = notes.trim().take(300)
+        require(cleanName.isNotEmpty()) { "Employee name is required." }
+        require(monthlySalaryEtb >= 0.0 && monthlySalaryEtb <= 1_000_000.0) { "Enter a valid monthly salary (ETB)." }
+
+        if (employeeId.isNullOrBlank()) {
+            db.collection("employees").document().set(
+                mapOf(
+                    "name" to cleanName,
+                    "role" to role.name,
+                    "phone" to cleanPhone,
+                    "monthlySalaryEtb" to monthlySalaryEtb,
+                    "active" to active,
+                    "notes" to cleanNotes,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            db.collection("employees").document(employeeId).update(
+                mapOf(
+                    "name" to cleanName,
+                    "role" to role.name,
+                    "phone" to cleanPhone,
+                    "monthlySalaryEtb" to monthlySalaryEtb,
+                    "active" to active,
+                    "notes" to cleanNotes,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "employees/${employeeId ?: "new"}")
+        Result.failure(e)
+    }
+
+    suspend fun ownerToggleEmployeeActive(employee: CafeEmployee): Result<Unit> = try {
+        requireOwner()
+        db.collection("employees").document(employee.id).update(
+            mapOf(
+                "active" to !employee.active,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "employees/${employee.id}")
+        Result.failure(e)
+    }
+
+    suspend fun ownerDeleteEmployee(employeeId: String): Result<Unit> = try {
+        requireOwner()
+        db.collection("employees").document(employeeId).delete().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, "employees/$employeeId")
+        Result.failure(e)
+    }
+
+    fun observeExpensesForOwner(): Flow<List<CafeExpense>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("expenses")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(200)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CafeExpense::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "expenses")
+                    throw error
+                }
+        )
+    }
+
+    suspend fun ownerSaveExpense(
+        expenseId: String?,
+        title: String,
+        category: ExpenseCategory,
+        amountEtb: Double,
+        notes: String
+    ): Result<Unit> = try {
+        val uid = requireOwner()
+        val cleanTitle = title.trim().take(100)
+        val cleanNotes = notes.trim().take(300)
+        require(cleanTitle.isNotEmpty()) { "Expense title is required." }
+        require(amountEtb > 0.0 && amountEtb <= 10_000_000.0) { "Enter a valid expense amount (ETB)." }
+
+        if (expenseId.isNullOrBlank()) {
+            db.collection("expenses").document().set(
+                mapOf(
+                    "title" to cleanTitle,
+                    "category" to category.name,
+                    "amountEtb" to amountEtb,
+                    "notes" to cleanNotes,
+                    "recordedByUid" to uid,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            db.collection("expenses").document(expenseId).update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "category" to category.name,
+                    "amountEtb" to amountEtb,
+                    "notes" to cleanNotes,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "expenses/${expenseId ?: "new"}")
+        Result.failure(e)
+    }
+
+    suspend fun ownerDeleteExpense(expenseId: String): Result<Unit> = try {
+        requireOwner()
+        db.collection("expenses").document(expenseId).delete().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, "expenses/$expenseId")
+        Result.failure(e)
+    }
+
+    fun observeManualIncomesForOwner(): Flow<List<ManualIncomeRecord>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("incomes")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(200)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(ManualIncomeRecord::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "incomes")
+                    throw error
+                }
+        )
+    }
+
+    suspend fun ownerSaveManualIncome(
+        incomeId: String?,
+        title: String,
+        source: IncomeSource,
+        amountEtb: Double,
+        notes: String
+    ): Result<Unit> = try {
+        val uid = requireOwner()
+        val cleanTitle = title.trim().take(100)
+        val cleanNotes = notes.trim().take(300)
+        require(cleanTitle.isNotEmpty()) { "Income title is required." }
+        require(amountEtb > 0.0 && amountEtb <= 10_000_000.0) { "Enter a valid income amount (ETB)." }
+
+        if (incomeId.isNullOrBlank()) {
+            db.collection("incomes").document().set(
+                mapOf(
+                    "title" to cleanTitle,
+                    "source" to source.name,
+                    "amountEtb" to amountEtb,
+                    "notes" to cleanNotes,
+                    "recordedByUid" to uid,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            db.collection("incomes").document(incomeId).update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "source" to source.name,
+                    "amountEtb" to amountEtb,
+                    "notes" to cleanNotes,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "incomes/${incomeId ?: "new"}")
+        Result.failure(e)
+    }
+
+    suspend fun ownerDeleteManualIncome(incomeId: String): Result<Unit> = try {
+        requireOwner()
+        db.collection("incomes").document(incomeId).delete().await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, "incomes/$incomeId")
         Result.failure(e)
     }
 }

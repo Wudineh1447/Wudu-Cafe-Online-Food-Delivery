@@ -585,6 +585,98 @@ test("Location sharing, Rider live GPS updates, and Customer delivery confirmati
   );
 });
 
+test("Owner-only controls: wlakew5@gmail.com verified manages admins, employees, expenses, and incomes", async () => {
+  const OWNER_EMAIL = "wlakew5@gmail.com";
+  const OWNER_UID = "owner_001";
+  const HIRED_ADMIN_UID = "hired_admin_777";
+  const now = new Date(Date.now() - 4000);
 
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const unverifiedOwnerDb = testEnv.authenticatedContext("owner_fake", {
+    email: OWNER_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const custDb = testEnv.authenticatedContext(CUSTOMER_UID, {
+    email: "cust@example.com",
+    email_verified: true,
+  }).firestore();
 
+  const empPayload = {
+    name: "Selamawit Bekele",
+    role: "BARISTA",
+    phone: "0911998877",
+    monthlySalaryEtb: 8500.0,
+    active: true,
+    notes: "Morning shift head barista",
+    createdAt: now,
+    updatedAt: now,
+  };
+  const expPayload = {
+    title: "Yirgacheffe Green Coffee Beans (25kg)",
+    category: "SUPPLIES",
+    amountEtb: 14500.0,
+    notes: "Purchased from local roaster",
+    recordedByUid: OWNER_UID,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const incPayload = {
+    title: "Walk-in Morning Cash Register",
+    source: "WALK_IN",
+    amountEtb: 9200.0,
+    notes: "In-cafe counter sales",
+    recordedByUid: OWNER_UID,
+    createdAt: now,
+    updatedAt: now,
+  };
 
+  // Unverified owner, bootstrapped admin, and customer must be denied on Owner-only collections
+  await assertFails(unverifiedOwnerDb.collection("employees").doc("emp1").set(empPayload));
+  await assertFails(adminDb.collection("employees").doc("emp1").set(empPayload));
+  await assertFails(adminDb.collection("expenses").doc("exp1").set(expPayload));
+  await assertFails(adminDb.collection("incomes").doc("inc1").set(incPayload));
+  await assertFails(custDb.collection("employees").get());
+  await assertFails(custDb.collection("expenses").get());
+  await assertFails(custDb.collection("incomes").get());
+
+  // Verified Owner creates, reads, updates, and deletes employees, expenses, and manual income
+  await assertSucceeds(ownerDb.collection("employees").doc("emp1").set(empPayload));
+  await assertSucceeds(ownerDb.collection("employees").get());
+  await assertSucceeds(ownerDb.collection("employees").doc("emp1").update({
+    monthlySalaryEtb: 9000.0,
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  await assertFails(adminDb.collection("employees").get());
+  await assertSucceeds(ownerDb.collection("employees").doc("emp1").delete());
+
+  await assertSucceeds(ownerDb.collection("expenses").doc("exp1").set(expPayload));
+  await assertSucceeds(ownerDb.collection("expenses").get());
+  await assertSucceeds(ownerDb.collection("expenses").doc("exp1").delete());
+
+  await assertSucceeds(ownerDb.collection("incomes").doc("inc1").set(incPayload));
+  await assertSucceeds(ownerDb.collection("incomes").get());
+  await assertSucceeds(ownerDb.collection("incomes").doc("inc1").delete());
+
+  // Owner can hire and revoke an Admin
+  await assertSucceeds(ownerDb.collection("admins").doc(HIRED_ADMIN_UID).set({
+    adminId: HIRED_ADMIN_UID,
+    email: "manager@wuducafe.com",
+    displayName: "Bole Branch Admin",
+    createdAt: now,
+  }));
+  await assertSucceeds(ownerDb.collection("admins").get());
+  await assertSucceeds(ownerDb.collection("admins").doc(HIRED_ADMIN_UID).delete());
+
+  // Owner can list all orders, payments, users, and riders
+  await assertSucceeds(ownerDb.collection("orders").get());
+  await assertSucceeds(ownerDb.collection("payments").get());
+  await assertSucceeds(ownerDb.collection("users").get());
+  await assertSucceeds(ownerDb.collection("delivery_personnel").get());
+});

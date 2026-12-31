@@ -240,6 +240,52 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["productId", "productName", "categoryName", "priceEtb", "imageKey", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Owner-managed cafe staff record and monthly payroll info.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["BARISTA", "CHEF", "WAITER", "CASHIER", "CLEANER", "MANAGER", "RIDER", "OTHER"] },
+        "phone": { "type": "string" },
+        "monthlySalaryEtb": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "phone", "monthlySalaryEtb", "active", "notes", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Owner-only cafe operating expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["SUPPLIES", "SALARY", "RENT", "UTILITIES", "MAINTENANCE", "OTHER"] },
+        "amountEtb": { "type": "number" },
+        "notes": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amountEtb", "notes", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "ManualIncome": {
+      "title": "ManualIncome",
+      "description": "Owner-only walk-in or off-app cafe income entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "source": { "type": "string", "enum": ["WALK_IN", "CATERING", "WHOLESALE", "OTHER"] },
+        "amountEtb": { "type": "number" },
+        "notes": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "source", "amountEtb", "notes", "recordedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -294,6 +340,18 @@
     "/reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/Review" },
       "description": "Customer reviews for delivered orders."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Owner-only cafe employee roster and payroll records."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Owner-only cafe expenses ledger."
+    },
+    "/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/ManualIncome" },
+      "description": "Owner-only manual walk-in and off-app income ledger."
     }
   }
 }

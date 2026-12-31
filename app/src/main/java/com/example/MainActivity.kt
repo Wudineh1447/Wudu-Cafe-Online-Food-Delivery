@@ -126,12 +126,14 @@ import com.example.ui.customer.CustomerAccountScreen
 import com.example.ui.customer.CustomerMenuScreen
 import com.example.ui.customer.CustomerOrdersScreen
 import com.example.ui.customer.LocalCustomerSessionHost
+import com.example.ui.owner.OwnerConsoleHost
 import com.example.ui.rider.RiderDashboardScreen
 import com.example.ui.state.UiState
 import com.example.ui.state.WuduCafeViewModel
 import com.example.ui.theme.AdminIndigo
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.RiderTeal
+import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SageSuccess
 import com.example.ui.theme.TerracottaPrimary
 import com.example.ui.theme.WuduCafeTheme
@@ -884,6 +886,9 @@ fun WuduCafeConnectedHost(
         }
     }
 
+    val isOwnerAccount = viewModel.isOwner
+    var ownerViewingCafeApp by remember(currentUserId, isOwnerAccount) { mutableStateOf(false) }
+
     var customerTab by remember { mutableIntStateOf(0) }
     var adminTab by remember { mutableIntStateOf(0) }
     var showCheckoutSheet by remember { mutableStateOf(false) }
@@ -891,6 +896,79 @@ fun WuduCafeConnectedHost(
     var showAiSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+
+    if (isOwnerAccount && !ownerViewingCafeApp) {
+        val ownerAdminsState by viewModel.ownerAdmins.collectAsStateWithLifecycle()
+        val ownerEmployeesState by viewModel.ownerEmployees.collectAsStateWithLifecycle()
+        val ownerExpensesState by viewModel.ownerExpenses.collectAsStateWithLifecycle()
+        val ownerManualIncomesState by viewModel.ownerManualIncomes.collectAsStateWithLifecycle()
+
+        val toggleOwnerBiometric: (Boolean) -> Unit = { wantEnabled ->
+            if (!wantEnabled) {
+                onBiometricEnabledChanged(false)
+            } else {
+                val activity = context as? FragmentActivity
+                if (activity != null) {
+                    launchBiometricPrompt(
+                        activity = activity,
+                        title = "Enable Fingerprint / Face Sign-In",
+                        subtitle = "Verify your biometric to lock Owner Console",
+                        onSuccess = {
+                            val name = userProfile?.displayName ?: "Wudu Owner"
+                            val email = Firebase.auth.currentUser?.email ?: WuduCafeRepository.OWNER_EMAIL
+                            appPrefs.saveBiometricAccountInfo(name, email)
+                            onBiometricEnabledChanged(true)
+                        },
+                        onError = { /* User cancelled or hardware issue */ }
+                    )
+                }
+            }
+        }
+
+        OwnerConsoleHost(
+            ownerEmail = Firebase.auth.currentUser?.email ?: WuduCafeRepository.OWNER_EMAIL,
+            snackbarHostState = snackbarHostState,
+            ordersState = adminOrdersState,
+            expensesState = ownerExpensesState,
+            manualIncomesState = ownerManualIncomesState,
+            employeesState = ownerEmployeesState,
+            adminsState = ownerAdminsState,
+            ridersState = adminRidersState,
+            customersState = adminCustomersState,
+            isSubmitting = isSubmitting,
+            biometricEnabled = biometricEnabled,
+            biometricAvailability = biometricAvailability,
+            useSystemFont = useSystemFont,
+            useBlackTheme = useBlackTheme,
+            updateCheckState = updateCheckState,
+            onToggleBiometric = toggleOwnerBiometric,
+            onToggleSystemFont = onUseSystemFontChanged,
+            onToggleTheme = onToggleTheme,
+            onCheckForUpdates = onCheckForUpdates,
+            onDownloadUpdate = onDownloadUpdate,
+            onSaveExpense = { id, title, cat, amount, notes, done ->
+                viewModel.ownerSaveExpense(id, title, cat, amount, notes, done)
+            },
+            onDeleteExpense = { viewModel.ownerDeleteExpense(it) },
+            onSaveIncome = { id, title, src, amount, notes, done ->
+                viewModel.ownerSaveManualIncome(id, title, src, amount, notes, done)
+            },
+            onDeleteIncome = { viewModel.ownerDeleteManualIncome(it) },
+            onSaveEmployee = { id, name, role, phone, salary, active, notes, done ->
+                viewModel.ownerSaveEmployee(id, name, role, phone, salary, active, notes, done)
+            },
+            onToggleEmployeeActive = { viewModel.ownerToggleEmployeeActive(it) },
+            onDeleteEmployee = { viewModel.ownerDeleteEmployee(it) },
+            onHireAdmin = { uid, email, name, done ->
+                viewModel.ownerHireAdmin(uid, email, name, done)
+            },
+            onRevokeAdmin = { viewModel.ownerRevokeAdmin(it) },
+            onToggleRiderApproved = { viewModel.adminToggleRiderApproved(it) },
+            onOpenCafeView = { ownerViewingCafeApp = true },
+            onSignOut = onSignOut
+        )
+        return
+    }
 
     LaunchedEffect(launchedTargetPortal, isAdmin, riderProfile) {
         val target = launchedTargetPortal ?: return@LaunchedEffect
@@ -908,7 +986,7 @@ fun WuduCafeConnectedHost(
     }
 
     BackHandler(
-        enabled = showNotificationsSheet || showAiSheet || showCheckoutSheet || showPortalSheet || customerTab != 0 || activePortal != AppPortal.CUSTOMER
+        enabled = showNotificationsSheet || showAiSheet || showCheckoutSheet || showPortalSheet || customerTab != 0 || activePortal != AppPortal.CUSTOMER || (isOwnerAccount && ownerViewingCafeApp)
     ) {
         when {
             showNotificationsSheet -> showNotificationsSheet = false
@@ -917,6 +995,7 @@ fun WuduCafeConnectedHost(
             showPortalSheet -> showPortalSheet = false
             activePortal == AppPortal.CUSTOMER && customerTab != 0 -> customerTab = 0
             activePortal != AppPortal.CUSTOMER -> viewModel.switchPortal(AppPortal.CUSTOMER)
+            isOwnerAccount && ownerViewingCafeApp -> ownerViewingCafeApp = false
         }
     }
 
@@ -1043,6 +1122,26 @@ fun WuduCafeConnectedHost(
                                     isBlackTheme = useBlackTheme,
                                     onToggle = { onToggleTheme(!useBlackTheme) }
                                 )
+                            }
+                            if (isOwnerAccount && ownerViewingCafeApp) {
+                                Surface(
+                                    onClick = { ownerViewingCafeApp = false },
+                                    color = SaffronGold.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .padding(start = 2.dp)
+                                        .testTag("return_to_owner_console_button")
+                                ) {
+                                    Text(
+                                        text = "Owner",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SaffronGold,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     },
