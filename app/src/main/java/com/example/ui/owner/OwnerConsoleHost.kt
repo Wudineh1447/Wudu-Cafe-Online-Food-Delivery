@@ -110,7 +110,6 @@ fun OwnerConsoleHost(
     onDeleteEmployee: (String) -> Unit,
     onHireAdmin: (String, String, String, () -> Unit) -> Unit,
     onRevokeAdmin: (String) -> Unit,
-    onToggleRiderApproved: (DeliveryPersonnel) -> Unit,
     onOpenCafeView: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -122,7 +121,7 @@ fun OwnerConsoleHost(
         listOf(
             OwnerTabItem("Overview", Icons.Rounded.TrendingUp),
             OwnerTabItem("Finance", Icons.Rounded.Payments),
-            OwnerTabItem("Staff", Icons.Rounded.Group),
+            OwnerTabItem("Admins", Icons.Rounded.Group),
             OwnerTabItem("Settings", Icons.Rounded.Settings)
         )
     }
@@ -265,15 +264,13 @@ fun OwnerConsoleHost(
                         2 -> OwnerStaffAndAdminsScreen(
                             employeesState = employeesState,
                             adminsState = adminsState,
-                            ridersState = ridersState,
                             customersState = customersState,
                             isSubmitting = isSubmitting,
                             onSaveEmployee = onSaveEmployee,
                             onToggleEmployeeActive = onToggleEmployeeActive,
                             onDeleteEmployee = onDeleteEmployee,
                             onHireAdmin = onHireAdmin,
-                            onRevokeAdmin = onRevokeAdmin,
-                            onToggleRiderApproved = onToggleRiderApproved
+                            onRevokeAdmin = onRevokeAdmin
                         )
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),

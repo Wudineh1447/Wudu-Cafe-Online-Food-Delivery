@@ -37,10 +37,13 @@ service cloud.firestore {
         request.auth.token.email_verified == true;
     }
 
-    function isAdmin() {
-      return isOwner() ||
-        isBootstrappedAdmin() ||
+    function isOperationalAdmin() {
+      return isBootstrappedAdmin() ||
         (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isAdmin() {
+      return isOwner() || isOperationalAdmin();
     }
 
     function isRider() {
@@ -409,19 +412,19 @@ service cloud.firestore {
         incoming().keys().hasAll(['riderId', 'name', 'phone', 'vehicleType', 'plateNumber', 'dutyStatus', 'activeDeliveriesCount', 'totalCompletedDeliveries', 'approved', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['riderId', 'name', 'phone', 'vehicleType', 'plateNumber', 'dutyStatus', 'activeDeliveriesCount', 'totalCompletedDeliveries', 'approved', 'createdAt', 'updatedAt']) &&
         isValidRider(incoming()) &&
-        isAdmin();
+        isOperationalAdmin();
       allow update: if isSignedIn() &&
         isValidId(riderId) &&
         isValidRider(incoming()) &&
         incoming().riderId == existing().riderId &&
         incoming().createdAt == existing().createdAt &&
         (
-          isAdmin() ||
+          isOperationalAdmin() ||
           (request.auth.uid == riderId &&
            existing().approved == true &&
            incoming().diff(existing()).affectedKeys().hasOnly(['dutyStatus', 'activeDeliveriesCount', 'totalCompletedDeliveries', 'currentLat', 'currentLng', 'updatedAt']))
         );
-      allow delete: if isAdmin() && isValidId(riderId);
+      allow delete: if isOperationalAdmin() && isValidId(riderId);
     }
 
     match /categories/{categoryId} {

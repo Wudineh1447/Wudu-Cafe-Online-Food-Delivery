@@ -963,7 +963,6 @@ fun WuduCafeConnectedHost(
                 viewModel.ownerHireAdmin(uid, email, name, done)
             },
             onRevokeAdmin = { viewModel.ownerRevokeAdmin(it) },
-            onToggleRiderApproved = { viewModel.adminToggleRiderApproved(it) },
             onOpenCafeView = { ownerViewingCafeApp = true },
             onSignOut = onSignOut
         )

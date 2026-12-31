@@ -674,9 +674,24 @@ test("Owner-only controls: wlakew5@gmail.com verified manages admins, employees,
   await assertSucceeds(ownerDb.collection("admins").get());
   await assertSucceeds(ownerDb.collection("admins").doc(HIRED_ADMIN_UID).delete());
 
-  // Owner can list all orders, payments, users, and riders
+  // Owner can list all orders, payments, users, and riders (read-only oversight)
   await assertSucceeds(ownerDb.collection("orders").get());
   await assertSucceeds(ownerDb.collection("payments").get());
   await assertSucceeds(ownerDb.collection("users").get());
   await assertSucceeds(ownerDb.collection("delivery_personnel").get());
+
+  // Owner must NOT hire/create/modify riders (strictly Admin responsibility)
+  await assertFails(ownerDb.collection("delivery_personnel").doc("rider_by_owner").set({
+    riderId: "rider_by_owner",
+    name: "Unauthorized Rider Hire",
+    phone: "0911001122",
+    vehicleType: "MOTORCYCLE",
+    plateNumber: "AA-123",
+    dutyStatus: "AVAILABLE",
+    activeDeliveriesCount: 0,
+    totalCompletedDeliveries: 0,
+    approved: true,
+    createdAt: now,
+    updatedAt: now,
+  }));
 });

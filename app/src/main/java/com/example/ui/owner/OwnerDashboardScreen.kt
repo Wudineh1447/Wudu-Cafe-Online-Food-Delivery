@@ -281,7 +281,7 @@ fun OwnerDashboardScreen(
                 ) {
                     Icon(Icons.Rounded.Group, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Hire / Staff", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Manage Admins", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -317,7 +317,7 @@ fun OwnerDashboardScreen(
                     OwnerKpiCard(
                         title = "Delivery Riders",
                         value = "${metrics.approvedRiders} / ${metrics.totalRiders}",
-                        subtitle = "Approved fleet",
+                        subtitle = "Managed by Admins",
                         icon = Icons.Rounded.DeliveryDining,
                         accent = RiderTeal,
                         modifier = Modifier.weight(1f)

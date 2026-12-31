@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Search
@@ -58,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AdminUserRecord
 import com.example.data.model.CafeEmployee
-import com.example.data.model.DeliveryPersonnel
 import com.example.data.model.EmployeeRole
 import com.example.data.model.UserProfile
 import com.example.data.remote.WuduCafeRepository
@@ -67,7 +65,6 @@ import com.example.ui.components.formatEtb
 import com.example.ui.state.UiState
 import com.example.ui.theme.AdminIndigo
 import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.RiderTeal
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SageSuccess
 import com.example.ui.theme.TerracottaPrimary
@@ -76,17 +73,16 @@ import com.example.ui.theme.TerracottaPrimary
 fun OwnerStaffAndAdminsScreen(
     employeesState: UiState<List<CafeEmployee>>,
     adminsState: UiState<List<AdminUserRecord>>,
-    ridersState: UiState<List<DeliveryPersonnel>>,
     customersState: UiState<List<UserProfile>>,
     isSubmitting: Boolean,
     onSaveEmployee: (String?, String, EmployeeRole, String, Double, Boolean, String, () -> Unit) -> Unit,
     onToggleEmployeeActive: (CafeEmployee) -> Unit,
     onDeleteEmployee: (String) -> Unit,
     onHireAdmin: (String, String, String, () -> Unit) -> Unit,
-    onRevokeAdmin: (String) -> Unit,
-    onToggleRiderApproved: (DeliveryPersonnel) -> Unit
+    onRevokeAdmin: (String) -> Unit
 ) {
-    var selectedSection by remember { mutableIntStateOf(0) } // 0 = Employees, 1 = Admins, 2 = Riders
+    // 0 = Admins (Owner hires/revokes Admins ONLY), 1 = Staff Payroll Tracker (count & salaries)
+    var selectedSection by remember { mutableIntStateOf(0) }
 
     var showEmployeeDialog by remember { mutableStateOf(false) }
     var editingEmployee by remember { mutableStateOf<CafeEmployee?>(null) }
@@ -97,7 +93,6 @@ fun OwnerStaffAndAdminsScreen(
 
     val employees = (employeesState as? UiState.Success)?.data.orEmpty()
     val admins = (adminsState as? UiState.Success)?.data.orEmpty()
-    val riders = (ridersState as? UiState.Success)?.data.orEmpty()
     val registeredUsers = (customersState as? UiState.Success)?.data.orEmpty()
 
     val activeEmployees = remember(employees) { employees.count { it.active } }
@@ -116,20 +111,14 @@ fun OwnerStaffAndAdminsScreen(
             FilterChip(
                 selected = selectedSection == 0,
                 onClick = { selectedSection = 0 },
-                label = { Text("Employees ($activeEmployees/${employees.size})") },
-                modifier = Modifier.testTag("owner_staff_tab_employees")
-            )
-            FilterChip(
-                selected = selectedSection == 1,
-                onClick = { selectedSection = 1 },
                 label = { Text("Admins (${admins.size})") },
                 modifier = Modifier.testTag("owner_staff_tab_admins")
             )
             FilterChip(
-                selected = selectedSection == 2,
-                onClick = { selectedSection = 2 },
-                label = { Text("Riders (${riders.size})") },
-                modifier = Modifier.testTag("owner_staff_tab_riders")
+                selected = selectedSection == 1,
+                onClick = { selectedSection = 1 },
+                label = { Text("Staff & Payroll ($activeEmployees/${employees.size})") },
+                modifier = Modifier.testTag("owner_staff_tab_employees")
             )
         }
 
@@ -142,155 +131,6 @@ fun OwnerStaffAndAdminsScreen(
                 0 -> {
                     item {
                         Surface(
-                            color = SaffronGold.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.42f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Staff Count & Monthly Payroll",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "$activeEmployees Active Employees",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SaffronGold
-                                )
-                                Text(
-                                    text = "Total roster: ${employees.size} • Monthly payroll: ${formatEtb(totalMonthlyPayroll)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = {
-                                        editingEmployee = null
-                                        showEmployeeDialog = true
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary, contentColor = Color.White),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("owner_add_employee_button")
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Add Employee", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                    if (employees.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Rounded.Group,
-                                title = "No employees recorded yet",
-                                subtitle = "Add baristas, chefs, waiters, cashiers, and cleaners to track headcount and payroll."
-                            )
-                        }
-                    } else {
-                        items(employees, key = { it.id }) { emp ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (emp.active) MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                    else CrimsonError.copy(alpha = 0.35f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = emp.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = buildString {
-                                                    append(emp.parsedRole().label)
-                                                    if (emp.phone.isNotBlank()) {
-                                                        append(" • ")
-                                                        append(emp.phone)
-                                                    }
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Text(
-                                            text = "${formatEtb(emp.monthlySalaryEtb)}/mo",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (emp.active) SageSuccess else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (emp.notes.isNotBlank()) {
-                                        Text(
-                                            text = emp.notes,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = if (emp.active) "Active" else "Inactive",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (emp.active) SageSuccess else CrimsonError
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Switch(
-                                                checked = emp.active,
-                                                onCheckedChange = { onToggleEmployeeActive(emp) }
-                                            )
-                                        }
-                                        Row {
-                                            IconButton(onClick = {
-                                                editingEmployee = emp
-                                                showEmployeeDialog = true
-                                            }) {
-                                                Icon(Icons.Rounded.Edit, contentDescription = "Edit employee")
-                                            }
-                                            IconButton(onClick = { deleteEmployeeTarget = emp }) {
-                                                Icon(
-                                                    Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "Delete employee",
-                                                    tint = CrimsonError
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                1 -> {
-                    item {
-                        Surface(
                             color = AdminIndigo.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(18.dp),
                             border = BorderStroke(1.dp, AdminIndigo.copy(alpha = 0.45f)),
@@ -301,7 +141,7 @@ fun OwnerStaffAndAdminsScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Admin Access Control",
+                                    text = "Admin Hiring & Access Control",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -311,7 +151,7 @@ fun OwnerStaffAndAdminsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Only you (Owner) can hire or revoke cafe Admins. Primary admin (${WuduCafeRepository.BOOTSTRAPPED_ADMIN_EMAIL}) also retains system-level access.",
+                                    text = "Owner hires and revokes Admins only. Riders and daily cafe operations are hired and managed by Admins.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -398,51 +238,148 @@ fun OwnerStaffAndAdminsScreen(
                 }
 
                 else -> {
-                    if (riders.isEmpty()) {
+                    item {
+                        Surface(
+                            color = SaffronGold.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.42f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Staff Count & Monthly Payroll Log",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "$activeEmployees Active Staff",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SaffronGold
+                                )
+                                Text(
+                                    text = "Total logged: ${employees.size} • Monthly payroll: ${formatEtb(totalMonthlyPayroll)}. (Riders are hired & managed only by Admins.)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = {
+                                        editingEmployee = null
+                                        showEmployeeDialog = true
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary, contentColor = Color.White),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("owner_add_employee_button")
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Log Staff Payroll Entry", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    if (employees.isEmpty()) {
                         item {
                             EmptyStateCard(
-                                icon = Icons.Rounded.DeliveryDining,
-                                title = "No riders registered yet",
-                                subtitle = "Riders added from Admin Menu & Fleet appear here for Owner oversight."
+                                icon = Icons.Rounded.Group,
+                                title = "No staff payroll entries yet",
+                                subtitle = "Track employee count and monthly salaries here. Riders are hired by your Admins."
                             )
                         }
                     } else {
-                        items(riders, key = { it.riderId }) { rider ->
+                        items(employees, key = { it.id }) { emp ->
                             Surface(
                                 color = MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (emp.active) MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                    else CrimsonError.copy(alpha = 0.35f)
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = emp.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = buildString {
+                                                    append(emp.parsedRole().label)
+                                                    if (emp.phone.isNotBlank()) {
+                                                        append(" • ")
+                                                        append(emp.phone)
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                         Text(
-                                            text = rider.name,
+                                            text = "${formatEtb(emp.monthlySalaryEtb)}/mo",
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (emp.active) SageSuccess else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                    }
+                                    if (emp.notes.isNotBlank()) {
                                         Text(
-                                            text = "${rider.parsedVehicle().label} • ${rider.phone}",
+                                            text = emp.notes,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Text(
-                                            text = "${rider.parsedDuty().label} • ${rider.totalCompletedDeliveries} deliveries completed",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = RiderTeal
-                                        )
                                     }
-                                    Switch(
-                                        checked = rider.approved,
-                                        onCheckedChange = { onToggleRiderApproved(rider) }
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = if (emp.active) "Active" else "Inactive",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (emp.active) SageSuccess else CrimsonError
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Switch(
+                                                checked = emp.active,
+                                                onCheckedChange = { onToggleEmployeeActive(emp) }
+                                            )
+                                        }
+                                        Row {
+                                            IconButton(onClick = {
+                                                editingEmployee = emp
+                                                showEmployeeDialog = true
+                                            }) {
+                                                Icon(Icons.Rounded.Edit, contentDescription = "Edit staff record")
+                                            }
+                                            IconButton(onClick = { deleteEmployeeTarget = emp }) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Delete staff record",
+                                                    tint = CrimsonError
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -482,8 +419,8 @@ fun OwnerStaffAndAdminsScreen(
     deleteEmployeeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteEmployeeTarget = null },
-            title = { Text("Remove Employee?") },
-            text = { Text("Remove ${target.name} (${target.parsedRole().label}) from the employee roster?") },
+            title = { Text("Remove Staff Record?") },
+            text = { Text("Remove ${target.name} (${target.parsedRole().label}) from your payroll log?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -527,8 +464,13 @@ private fun EmployeeEditorDialog(
     onDismiss: () -> Unit,
     onSave: (String, EmployeeRole, String, Double, Boolean, String) -> Unit
 ) {
+    val allowedRoles = remember { EmployeeRole.entries.filter { it != EmployeeRole.RIDER } }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var role by remember { mutableStateOf(initial?.parsedRole() ?: EmployeeRole.BARISTA) }
+    var role by remember {
+        mutableStateOf(
+            initial?.parsedRole()?.takeIf { it != EmployeeRole.RIDER } ?: EmployeeRole.BARISTA
+        )
+    }
     var phone by remember { mutableStateOf(initial?.phone.orEmpty()) }
     var salaryText by remember { mutableStateOf(initial?.monthlySalaryEtb?.takeIf { it > 0 }?.let { it.toLong().toString() }.orEmpty()) }
     var active by remember { mutableStateOf(initial?.active ?: true) }
@@ -537,7 +479,7 @@ private fun EmployeeEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add Employee" else "Edit Employee") },
+        title = { Text(if (initial == null) "Log Staff Payroll Entry" else "Edit Staff Record") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -555,7 +497,7 @@ private fun EmployeeEditorDialog(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    EmployeeRole.entries.forEach { r ->
+                    allowedRoles.forEach { r ->
                         FilterChip(
                             selected = role == r,
                             onClick = { role = r },
@@ -603,7 +545,7 @@ private fun EmployeeEditorDialog(
                 onClick = {
                     val salary = salaryText.trim().ifEmpty { "0" }.toDoubleOrNull()
                     if (name.trim().isEmpty()) {
-                        errorMsg = "Employee name is required."
+                        errorMsg = "Name is required."
                     } else if (salary == null || salary < 0.0) {
                         errorMsg = "Enter a valid monthly salary."
                     } else {
