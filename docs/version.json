@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 17,
-  "latestVersionName": "2.6",
-  "apkFile": "WuduCafe-v2.6.apk",
+  "latestVersionCode": 18,
+  "latestVersionName": "2.7",
+  "apkFile": "WuduCafe-v2.7.apk",
   "sizeLabel": "18.8 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.6.apk",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.7.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v2.6.apk",
-  "releaseNotes": "Enhanced analytics and historical summaries, faster live syncing, and general performance improvements.",
+  "directUrl": "WuduCafe-v2.7.apk",
+  "releaseNotes": "Added date range filtering, cleaner button layouts, faster syncing, and general reliability improvements.",
   "updatedAt": "2026-12-31"
 }

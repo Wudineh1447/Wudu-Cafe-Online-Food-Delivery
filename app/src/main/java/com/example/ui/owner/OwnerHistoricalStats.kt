@@ -1,28 +1,39 @@
 package com.example.ui.owner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,11 +54,57 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
-enum class OwnerStatsPeriod(val label: String) {
-    ALL_TIME("All-Time"),
-    THIS_MONTH("This Month"),
-    TODAY("Today")
+data class OwnerDateFilter(
+    val startMillis: Long? = null,
+    val endMillis: Long? = null
+) {
+    val isActive: Boolean get() = startMillis != null
+
+    fun shortLabel(): String {
+        val start = startMillis ?: return "All Dates"
+        val fmt = SimpleDateFormat("MMM d, yyyy", Locale.US)
+        val end = endMillis ?: start
+        val sText = fmt.format(Date(start))
+        val eText = fmt.format(Date(end))
+        return if (sText == eText) sText else "$sText – $eText"
+    }
+}
+
+/**
+ * DateRangePicker emits UTC midnight timestamps for selected calendar dates.
+ * Convert the selected UTC calendar date into local start/end-of-day millis so
+ * day boundaries match the user's local timezone (e.g. EAT UTC+3).
+ */
+private fun utcDateToLocalBoundary(utcMillis: Long, endOfDay: Boolean): Long {
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcMillis
+    }
+    return Calendar.getInstance().apply {
+        set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+        set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+        set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+        if (endOfDay) {
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        } else {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }.timeInMillis
+}
+
+fun Timestamp?.inDateFilter(filter: OwnerDateFilter): Boolean {
+    if (!filter.isActive) return true
+    val ms = this?.toDate()?.time ?: return false
+    val start = filter.startMillis ?: return true
+    val end = filter.endMillis ?: (start + 86_400_000L - 1L)
+    return ms in start..end
 }
 
 data class MonthlyStatsRow(
@@ -75,35 +132,6 @@ data class OwnerHistoricalSummary(
     val verifiedPaymentsCount: Int,
     val totalPaymentsCount: Int
 )
-
-private fun startOfTodayMillis(): Long {
-    val cal = Calendar.getInstance()
-    cal.set(Calendar.HOUR_OF_DAY, 0)
-    cal.set(Calendar.MINUTE, 0)
-    cal.set(Calendar.SECOND, 0)
-    cal.set(Calendar.MILLISECOND, 0)
-    return cal.timeInMillis
-}
-
-private fun startOfThisMonthMillis(): Long {
-    val cal = Calendar.getInstance()
-    cal.set(Calendar.DAY_OF_MONTH, 1)
-    cal.set(Calendar.HOUR_OF_DAY, 0)
-    cal.set(Calendar.MINUTE, 0)
-    cal.set(Calendar.SECOND, 0)
-    cal.set(Calendar.MILLISECOND, 0)
-    return cal.timeInMillis
-}
-
-fun Timestamp?.inPeriod(period: OwnerStatsPeriod): Boolean {
-    if (period == OwnerStatsPeriod.ALL_TIME) return true
-    val ms = this?.toDate()?.time ?: return false
-    return when (period) {
-        OwnerStatsPeriod.ALL_TIME -> true
-        OwnerStatsPeriod.THIS_MONTH -> ms >= startOfThisMonthMillis()
-        OwnerStatsPeriod.TODAY -> ms >= startOfTodayMillis()
-    }
-}
 
 private fun monthKeyAndLabel(ms: Long): Pair<String, String> {
     val keyFmt = SimpleDateFormat("yyyy-MM", Locale.US)
@@ -205,6 +233,152 @@ fun buildOwnerHistoricalSummary(
         verifiedPaymentsCount = verifiedPaymentsCount,
         totalPaymentsCount = filteredPayments.size
     )
+}
+
+@Composable
+fun OwnerDateFilterBar(
+    filter: OwnerDateFilter,
+    earliestDateLabel: String,
+    allOrdersCount: Int,
+    allExpensesCount: Int,
+    allIncomesCount: Int,
+    onOpenPicker: () -> Unit,
+    onClear: () -> Unit
+) {
+    Surface(
+        color = if (filter.isActive) SaffronGold.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            1.dp,
+            if (filter.isActive) SaffronGold.copy(alpha = 0.6f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenPicker)
+            .testTag("owner_date_filter_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = if (filter.isActive) 4.dp else 14.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.DateRange,
+                contentDescription = "Select date or date range",
+                tint = SaffronGold,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (filter.isActive) filter.shortLabel() else "Filter by Date (All Dates)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (filter.isActive) SaffronGold else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "History: $earliestDateLabel → Today • $allOrdersCount orders, $allExpensesCount expenses, $allIncomesCount incomes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (filter.isActive) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.testTag("owner_date_filter_clear")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear date filter",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun localDateToUtcMidnight(localMillis: Long): Long {
+    val localCal = Calendar.getInstance().apply { timeInMillis = localMillis }
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        set(Calendar.YEAR, localCal.get(Calendar.YEAR))
+        set(Calendar.MONTH, localCal.get(Calendar.MONTH))
+        set(Calendar.DAY_OF_MONTH, localCal.get(Calendar.DAY_OF_MONTH))
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OwnerDateRangePickerDialog(
+    initialFilter: OwnerDateFilter,
+    onDismiss: () -> Unit,
+    onApply: (OwnerDateFilter) -> Unit
+) {
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialFilter.startMillis?.let(::localDateToUtcMidnight),
+        initialSelectedEndDateMillis = initialFilter.endMillis?.let(::localDateToUtcMidnight)
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val startUtc = state.selectedStartDateMillis
+                    if (startUtc != null) {
+                        val endUtc = state.selectedEndDateMillis ?: startUtc
+                        onApply(
+                            OwnerDateFilter(
+                                startMillis = utcDateToLocalBoundary(startUtc, endOfDay = false),
+                                endMillis = utcDateToLocalBoundary(endUtc, endOfDay = true)
+                            )
+                        )
+                    } else {
+                        onApply(OwnerDateFilter())
+                    }
+                },
+                modifier = Modifier.testTag("owner_date_picker_apply")
+            ) {
+                Text("Apply", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = { onApply(OwnerDateFilter()) },
+                    modifier = Modifier.testTag("owner_date_picker_all")
+                ) {
+                    Text("All Dates")
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        }
+    ) {
+        DateRangePicker(
+            state = state,
+            title = {
+                Text(
+                    text = "Select Date or Date Range",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp)
+                )
+            },
+            showModeToggle = true
+        )
+    }
 }
 
 @Composable
@@ -321,7 +495,7 @@ fun OwnerTopItemsCard(items: List<TopItemStat>, periodLabel: String) {
             }
             if (items.isEmpty()) {
                 Text(
-                    text = "No item sales recorded in this period.",
+                    text = "No item sales recorded in this date range.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

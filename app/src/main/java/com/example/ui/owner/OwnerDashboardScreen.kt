@@ -30,8 +30,6 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +90,8 @@ fun OwnerDashboardScreen(
     onOpenFinance: () -> Unit,
     onOpenStaff: () -> Unit
 ) {
-    var selectedPeriod by remember { mutableStateOf(OwnerStatsPeriod.ALL_TIME) }
+    var dateFilter by remember { mutableStateOf(OwnerDateFilter()) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     val allOrders = (ordersState as? UiState.Success)?.data.orEmpty()
     val allPayments = (paymentsState as? UiState.Success)?.data.orEmpty()
@@ -115,17 +114,17 @@ fun OwnerDashboardScreen(
         expensesState is UiState.Loading &&
         employeesState is UiState.Loading
 
-    val orders = remember(allOrders, selectedPeriod) {
-        allOrders.filter { it.createdAt.inPeriod(selectedPeriod) }
+    val orders = remember(allOrders, dateFilter) {
+        allOrders.filter { it.createdAt.inDateFilter(dateFilter) }
     }
-    val payments = remember(allPayments, selectedPeriod) {
-        allPayments.filter { it.createdAt.inPeriod(selectedPeriod) }
+    val payments = remember(allPayments, dateFilter) {
+        allPayments.filter { it.createdAt.inDateFilter(dateFilter) }
     }
-    val expenses = remember(allExpenses, selectedPeriod) {
-        allExpenses.filter { it.createdAt.inPeriod(selectedPeriod) }
+    val expenses = remember(allExpenses, dateFilter) {
+        allExpenses.filter { it.createdAt.inDateFilter(dateFilter) }
     }
-    val manualIncomes = remember(allManualIncomes, selectedPeriod) {
-        allManualIncomes.filter { it.createdAt.inPeriod(selectedPeriod) }
+    val manualIncomes = remember(allManualIncomes, dateFilter) {
+        allManualIncomes.filter { it.createdAt.inDateFilter(dateFilter) }
     }
 
     val history = remember(allOrders, allExpenses, allManualIncomes, allCustomers, orders, payments) {
@@ -203,32 +202,15 @@ fun OwnerDashboardScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OwnerStatsPeriod.entries.forEach { period ->
-                        FilterChip(
-                            selected = selectedPeriod == period,
-                            onClick = { selectedPeriod = period },
-                            label = { Text(period.label, maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SaffronGold.copy(alpha = 0.25f),
-                                selectedLabelColor = SaffronGold
-                            ),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("owner_period_${period.name.lowercase()}")
-                        )
-                    }
-                }
-                Text(
-                    text = "History: ${history.earliestDateLabel} → Today • ${allOrders.size} all-time orders, ${allExpenses.size} expenses, ${allManualIncomes.size} other incomes",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            OwnerDateFilterBar(
+                filter = dateFilter,
+                earliestDateLabel = history.earliestDateLabel,
+                allOrdersCount = allOrders.size,
+                allExpensesCount = allExpenses.size,
+                allIncomesCount = allManualIncomes.size,
+                onOpenPicker = { showDatePicker = true },
+                onClear = { dateFilter = OwnerDateFilter() }
+            )
         }
         if (isLoading) {
             item {
@@ -343,7 +325,7 @@ fun OwnerDashboardScreen(
                 ) {
                     Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Record Finance", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Finance", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onOpenStaff,
@@ -355,7 +337,7 @@ fun OwnerDashboardScreen(
                 ) {
                     Icon(Icons.Rounded.Group, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Manage Admins", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Admins", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -411,7 +393,7 @@ fun OwnerDashboardScreen(
         // Order Pipeline
         item {
             SectionCard(
-                title = "Order Pipeline (${selectedPeriod.label})",
+                title = "Order Pipeline (${dateFilter.shortLabel()})",
                 icon = Icons.Rounded.Storefront,
                 accent = TerracottaPrimary
             ) {
@@ -441,7 +423,7 @@ fun OwnerDashboardScreen(
 
         // Top Selling Items
         item {
-            OwnerTopItemsCard(items = history.topItems, periodLabel = selectedPeriod.label)
+            OwnerTopItemsCard(items = history.topItems, periodLabel = dateFilter.shortLabel())
         }
 
         // Payment Method Breakdown
@@ -571,6 +553,17 @@ fun OwnerDashboardScreen(
         }
 
         item { Spacer(Modifier.height(12.dp)) }
+    }
+
+    if (showDatePicker) {
+        OwnerDateRangePickerDialog(
+            initialFilter = dateFilter,
+            onDismiss = { showDatePicker = false },
+            onApply = { updated ->
+                dateFilter = updated
+                showDatePicker = false
+            }
+        )
     }
 }
 
