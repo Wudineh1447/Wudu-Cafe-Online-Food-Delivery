@@ -193,6 +193,15 @@ class WuduCafeViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Success(emptyList()))
 
+    val adminEmployees: StateFlow<UiState<List<CafeEmployee>>> = isAdmin
+        .flatMapLatest { admin ->
+            if (!admin) flowOf(UiState.Success(emptyList()))
+            else repository.observeEmployeesForAdmin()
+                .map<List<CafeEmployee>, UiState<List<CafeEmployee>>> { UiState.Success(it) }
+                .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load employees")) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Success(emptyList()))
+
     // Owner-only executive streams (strictly attached only for verified wlakew5@gmail.com)
     val ownerAdmins: StateFlow<UiState<List<AdminUserRecord>>> = if (!isOwner) {
         MutableStateFlow(UiState.Success(emptyList()))
@@ -789,7 +798,7 @@ class WuduCafeViewModel(
         }
     }
 
-    fun ownerSaveEmployee(
+    fun adminSaveEmployee(
         id: String?,
         name: String,
         role: EmployeeRole,
@@ -799,12 +808,11 @@ class WuduCafeViewModel(
         notes: String,
         onDone: () -> Unit
     ) {
-        if (!isOwner) return
         viewModelScope.launch {
             _isSubmitting.value = true
-            repository.ownerSaveEmployee(id, name, role, phone, monthlySalaryEtb, active, notes)
+            repository.adminSaveEmployee(id, name, role, phone, monthlySalaryEtb, active, notes)
                 .onSuccess {
-                    _events.tryEmit(if (id.isNullOrBlank()) "Employee added" else "Employee updated")
+                    _events.tryEmit(if (id.isNullOrBlank()) "Employee hired & recorded" else "Employee updated")
                     onDone()
                 }
                 .onFailure { _events.tryEmit(it.message ?: "Failed to save employee") }
@@ -812,10 +820,9 @@ class WuduCafeViewModel(
         }
     }
 
-    fun ownerToggleEmployeeActive(employee: CafeEmployee) {
-        if (!isOwner) return
+    fun adminToggleEmployeeActive(employee: CafeEmployee) {
         viewModelScope.launch {
-            repository.ownerToggleEmployeeActive(employee)
+            repository.adminToggleEmployeeActive(employee)
                 .onSuccess {
                     _events.tryEmit("${employee.name} marked ${if (!employee.active) "active" else "inactive"}")
                 }
@@ -823,10 +830,9 @@ class WuduCafeViewModel(
         }
     }
 
-    fun ownerDeleteEmployee(employeeId: String) {
-        if (!isOwner) return
+    fun adminDeleteEmployee(employeeId: String) {
         viewModelScope.launch {
-            repository.ownerDeleteEmployee(employeeId)
+            repository.adminDeleteEmployee(employeeId)
                 .onSuccess { _events.tryEmit("Employee removed") }
                 .onFailure { _events.tryEmit(it.message ?: "Failed to remove employee") }
         }

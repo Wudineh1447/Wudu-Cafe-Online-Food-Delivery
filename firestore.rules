@@ -598,14 +598,15 @@ service cloud.firestore {
     // --- OWNER-ONLY COLLECTIONS (STRICTLY wlakew5@gmail.com VERIFIED) ---
 
     match /employees/{employeeId} {
-      allow list: if isOwner();
-      allow get, delete: if isOwner() && isValidId(employeeId);
-      allow create: if isOwner() &&
+      allow list: if isOperationalAdmin() || isOwner();
+      allow get: if (isOperationalAdmin() || isOwner()) && isValidId(employeeId);
+      allow delete: if isOperationalAdmin() && isValidId(employeeId);
+      allow create: if isOperationalAdmin() &&
         isValidId(employeeId) &&
         incoming().keys().hasAll(['name', 'role', 'phone', 'monthlySalaryEtb', 'active', 'notes', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['name', 'role', 'phone', 'monthlySalaryEtb', 'active', 'notes', 'createdAt', 'updatedAt']) &&
         isValidEmployee(incoming());
-      allow update: if isOwner() &&
+      allow update: if isOperationalAdmin() &&
         isValidId(employeeId) &&
         incoming().createdAt == existing().createdAt &&
         isValidEmployee(incoming()) &&

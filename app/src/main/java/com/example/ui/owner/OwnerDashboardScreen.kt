@@ -409,6 +409,76 @@ fun OwnerDashboardScreen(
             }
         }
 
+        // Live Read-Only Staff Roster (hired & managed by Admins)
+        item {
+            SectionCard(
+                title = "Hired Staff (${metrics.activeEmployees}/${metrics.totalEmployees}) • ${formatEtb(metrics.monthlyPayroll)}/mo",
+                icon = Icons.Rounded.Group,
+                accent = SaffronGold
+            ) {
+                if (employees.isEmpty()) {
+                    Text(
+                        text = "No employees hired yet. Employees added by your Admins appear here automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        employees.forEach { emp ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = emp.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(emp.parsedRole().label)
+                                                if (emp.phone.isNotBlank()) {
+                                                    append(" • ")
+                                                    append(emp.phone)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = "${formatEtb(emp.monthlySalaryEtb)}/mo",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (emp.active) SageSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (emp.active) "Active" else "Inactive",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (emp.active) SageSuccess else CrimsonError
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item { Spacer(Modifier.height(12.dp)) }
     }
 }

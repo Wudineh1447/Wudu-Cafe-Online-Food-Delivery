@@ -846,6 +846,7 @@ fun WuduCafeConnectedHost(
     val adminOrdersState by viewModel.adminOrders.collectAsStateWithLifecycle()
     val adminPaymentsState by viewModel.adminPayments.collectAsStateWithLifecycle()
     val adminRidersState by viewModel.adminRiders.collectAsStateWithLifecycle()
+    val adminEmployeesState by viewModel.adminEmployees.collectAsStateWithLifecycle()
     val adminCustomersState by viewModel.adminCustomers.collectAsStateWithLifecycle()
 
     val availablePickupsState by viewModel.availablePickups.collectAsStateWithLifecycle()
@@ -954,11 +955,6 @@ fun WuduCafeConnectedHost(
                 viewModel.ownerSaveManualIncome(id, title, src, amount, notes, done)
             },
             onDeleteIncome = { viewModel.ownerDeleteManualIncome(it) },
-            onSaveEmployee = { id, name, role, phone, salary, active, notes, done ->
-                viewModel.ownerSaveEmployee(id, name, role, phone, salary, active, notes, done)
-            },
-            onToggleEmployeeActive = { viewModel.ownerToggleEmployeeActive(it) },
-            onDeleteEmployee = { viewModel.ownerDeleteEmployee(it) },
             onHireAdmin = { uid, email, name, done ->
                 viewModel.ownerHireAdmin(uid, email, name, done)
             },
@@ -1455,6 +1451,7 @@ fun WuduCafeConnectedHost(
                                         productsState = productsState,
                                         promotionsState = promotionsState,
                                         ridersState = adminRidersState,
+                                        employeesState = adminEmployeesState,
                                         customersState = adminCustomersState,
                                         isSubmitting = isSubmitting,
                                         isSelfRider = riderProfile?.approved == true,
@@ -1486,7 +1483,12 @@ fun WuduCafeConnectedHost(
                                             viewModel.adminRegisterRider(uid, name, phone, veh, plate, done)
                                         },
                                         onToggleRiderApproved = { viewModel.adminToggleRiderApproved(it) },
-                                        onActivateSelfRider = { viewModel.adminActivateSelfAsRider() }
+                                        onActivateSelfRider = { viewModel.adminActivateSelfAsRider() },
+                                        onSaveEmployee = { id, name, role, phone, salary, active, notes, done ->
+                                            viewModel.adminSaveEmployee(id, name, role, phone, salary, active, notes, done)
+                                        },
+                                        onToggleEmployeeActive = { viewModel.adminToggleEmployeeActive(it) },
+                                        onDeleteEmployee = { viewModel.adminDeleteEmployee(it) }
                                     )
                                 }
                             }

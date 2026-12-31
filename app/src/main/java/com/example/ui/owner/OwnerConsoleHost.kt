@@ -61,7 +61,6 @@ import com.example.data.model.AdminUserRecord
 import com.example.data.model.CafeEmployee
 import com.example.data.model.CafeExpense
 import com.example.data.model.DeliveryPersonnel
-import com.example.data.model.EmployeeRole
 import com.example.data.model.ExpenseCategory
 import com.example.data.model.IncomeSource
 import com.example.data.model.ManualIncomeRecord
@@ -105,9 +104,6 @@ fun OwnerConsoleHost(
     onDeleteExpense: (String) -> Unit,
     onSaveIncome: (String?, String, IncomeSource, Double, String, () -> Unit) -> Unit,
     onDeleteIncome: (String) -> Unit,
-    onSaveEmployee: (String?, String, EmployeeRole, String, Double, Boolean, String, () -> Unit) -> Unit,
-    onToggleEmployeeActive: (CafeEmployee) -> Unit,
-    onDeleteEmployee: (String) -> Unit,
     onHireAdmin: (String, String, String, () -> Unit) -> Unit,
     onRevokeAdmin: (String) -> Unit,
     onOpenCafeView: () -> Unit,
@@ -262,13 +258,9 @@ fun OwnerConsoleHost(
                             onDeleteIncome = onDeleteIncome
                         )
                         2 -> OwnerStaffAndAdminsScreen(
-                            employeesState = employeesState,
                             adminsState = adminsState,
                             customersState = customersState,
                             isSubmitting = isSubmitting,
-                            onSaveEmployee = onSaveEmployee,
-                            onToggleEmployeeActive = onToggleEmployeeActive,
-                            onDeleteEmployee = onDeleteEmployee,
                             onHireAdmin = onHireAdmin,
                             onRevokeAdmin = onRevokeAdmin
                         )

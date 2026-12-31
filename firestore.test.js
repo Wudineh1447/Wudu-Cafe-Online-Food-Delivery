@@ -637,25 +637,32 @@ test("Owner-only controls: wlakew5@gmail.com verified manages admins, employees,
     updatedAt: now,
   };
 
-  // Unverified owner, bootstrapped admin, and customer must be denied on Owner-only collections
+  // Unverified owner and customer must be denied on employees, expenses, and incomes
   await assertFails(unverifiedOwnerDb.collection("employees").doc("emp1").set(empPayload));
-  await assertFails(adminDb.collection("employees").doc("emp1").set(empPayload));
   await assertFails(adminDb.collection("expenses").doc("exp1").set(expPayload));
   await assertFails(adminDb.collection("incomes").doc("inc1").set(incPayload));
   await assertFails(custDb.collection("employees").get());
   await assertFails(custDb.collection("expenses").get());
   await assertFails(custDb.collection("incomes").get());
 
-  // Verified Owner creates, reads, updates, and deletes employees, expenses, and manual income
-  await assertSucceeds(ownerDb.collection("employees").doc("emp1").set(empPayload));
-  await assertSucceeds(ownerDb.collection("employees").get());
-  await assertSucceeds(ownerDb.collection("employees").doc("emp1").update({
+  // Admin hires/manages employees; Owner receives live read-only access (cannot write employees)
+  await assertSucceeds(adminDb.collection("employees").doc("emp1").set(empPayload));
+  await assertSucceeds(adminDb.collection("employees").get());
+  await assertSucceeds(adminDb.collection("employees").doc("emp1").update({
     monthlySalaryEtb: 9000.0,
     updatedAt: new Date(Date.now() - 1000),
   }));
-  await assertFails(adminDb.collection("employees").get());
-  await assertSucceeds(ownerDb.collection("employees").doc("emp1").delete());
+  await assertSucceeds(ownerDb.collection("employees").get());
+  await assertSucceeds(ownerDb.collection("employees").doc("emp1").get());
+  await assertFails(ownerDb.collection("employees").doc("emp_by_owner").set(empPayload));
+  await assertFails(ownerDb.collection("employees").doc("emp1").update({
+    monthlySalaryEtb: 9500.0,
+    updatedAt: new Date(Date.now() - 500),
+  }));
+  await assertFails(ownerDb.collection("employees").doc("emp1").delete());
+  await assertSucceeds(adminDb.collection("employees").doc("emp1").delete());
 
+  // Verified Owner creates, reads, and deletes expenses and manual income
   await assertSucceeds(ownerDb.collection("expenses").doc("exp1").set(expPayload));
   await assertSucceeds(ownerDb.collection("expenses").get());
   await assertSucceeds(ownerDb.collection("expenses").doc("exp1").delete());

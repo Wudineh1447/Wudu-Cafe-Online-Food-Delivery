@@ -1839,6 +1839,26 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
+    fun observeEmployeesForAdmin(): Flow<List<CafeEmployee>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection("employees")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(200)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CafeEmployee::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(compareByDescending<CafeEmployee> { it.active }.thenBy { it.name.lowercase() })
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "employees")
+                    throw error
+                }
+        )
+    }
+
     fun observeEmployeesForOwner(): Flow<List<CafeEmployee>> = flow {
         requireOwner()
         emitAll(
@@ -1859,7 +1879,7 @@ class WuduCafeRepository(
         )
     }
 
-    suspend fun ownerSaveEmployee(
+    suspend fun adminSaveEmployee(
         employeeId: String?,
         name: String,
         role: EmployeeRole,
@@ -1868,7 +1888,8 @@ class WuduCafeRepository(
         active: Boolean,
         notes: String
     ): Result<Unit> = try {
-        requireOwner()
+        requireUserId()
+        require(role != EmployeeRole.RIDER) { "Register Riders from the Delivery Riders section." }
         val cleanName = name.trim().take(80)
         val cleanPhone = phone.trim().take(25)
         val cleanNotes = notes.trim().take(300)
@@ -1909,8 +1930,8 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
-    suspend fun ownerToggleEmployeeActive(employee: CafeEmployee): Result<Unit> = try {
-        requireOwner()
+    suspend fun adminToggleEmployeeActive(employee: CafeEmployee): Result<Unit> = try {
+        requireUserId()
         db.collection("employees").document(employee.id).update(
             mapOf(
                 "active" to !employee.active,
@@ -1925,8 +1946,8 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
-    suspend fun ownerDeleteEmployee(employeeId: String): Result<Unit> = try {
-        requireOwner()
+    suspend fun adminDeleteEmployee(employeeId: String): Result<Unit> = try {
+        requireUserId()
         db.collection("employees").document(employeeId).delete().await()
         Result.success(Unit)
     } catch (e: CancellationException) {

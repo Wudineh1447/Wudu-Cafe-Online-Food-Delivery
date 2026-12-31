@@ -86,7 +86,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.AdminBriefUiState
 import com.example.data.model.CafeCategory
+import com.example.data.model.CafeEmployee
 import com.example.data.model.DeliveryPersonnel
+import com.example.data.model.EmployeeRole
 import com.example.data.model.MenuProduct
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
@@ -869,6 +871,7 @@ fun AdminMenuAndRidersScreen(
     productsState: UiState<List<MenuProduct>>,
     promotionsState: UiState<List<Promotion>>,
     ridersState: UiState<List<DeliveryPersonnel>>,
+    employeesState: UiState<List<CafeEmployee>> = UiState.Success(emptyList()),
     customersState: UiState<List<UserProfile>>,
     isSubmitting: Boolean,
     isSelfRider: Boolean,
@@ -892,7 +895,10 @@ fun AdminMenuAndRidersScreen(
     onDeletePromotion: (Promotion) -> Unit,
     onRegisterRider: (String, String, String, VehicleType, String, () -> Unit) -> Unit,
     onToggleRiderApproved: (DeliveryPersonnel) -> Unit,
-    onActivateSelfRider: () -> Unit
+    onActivateSelfRider: () -> Unit,
+    onSaveEmployee: (String?, String, EmployeeRole, String, Double, Boolean, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _, done -> done() },
+    onToggleEmployeeActive: (CafeEmployee) -> Unit = {},
+    onDeleteEmployee: (String) -> Unit = {}
 ) {
     var showAddProduct by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<MenuProduct?>(null) }
@@ -900,11 +906,17 @@ fun AdminMenuAndRidersScreen(
     var prefillRiderCustomer by remember { mutableStateOf<UserProfile?>(null) }
     var showAddCategory by remember { mutableStateOf(false) }
     var showAddPromo by remember { mutableStateOf(false) }
+    var showEmployeeDialog by remember { mutableStateOf(false) }
+    var editingEmployee by remember { mutableStateOf<CafeEmployee?>(null) }
+    var deleteEmployeeTarget by remember { mutableStateOf<CafeEmployee?>(null) }
 
     val categories = (categoriesState as? UiState.Success)?.data.orEmpty()
     val products = (productsState as? UiState.Success)?.data.orEmpty()
     val promotions = (promotionsState as? UiState.Success)?.data.orEmpty()
     val riders = (ridersState as? UiState.Success)?.data.orEmpty()
+    val employees = (employeesState as? UiState.Success)?.data.orEmpty()
+    val activeEmployeesCount = remember(employees) { employees.count { it.active } }
+    val monthlyPayrollEtb = remember(employees) { employees.filter { it.active }.sumOf { it.monthlySalaryEtb } }
     val customers = (customersState as? UiState.Success)?.data.orEmpty()
 
     LazyColumn(
@@ -1011,6 +1023,41 @@ fun AdminMenuAndRidersScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // Cafe Employees Section (hired & managed by Admin; live roster syncs automatically)
+        item {
+            Spacer(Modifier.height(6.dp))
+            AdminEmployeesSectionHeader(
+                activeCount = activeEmployeesCount,
+                totalCount = employees.size,
+                monthlyPayrollEtb = monthlyPayrollEtb,
+                onAddEmployee = {
+                    editingEmployee = null
+                    showEmployeeDialog = true
+                }
+            )
+        }
+        if (employees.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Rounded.Group,
+                    title = "No employees recorded yet",
+                    subtitle = "Add baristas, chefs, waiters, cashiers, and cleaners to track headcount and payroll."
+                )
+            }
+        } else {
+            items(employees, key = { "emp_${it.id}" }) { emp ->
+                AdminEmployeeCard(
+                    employee = emp,
+                    onToggleActive = { onToggleEmployeeActive(emp) },
+                    onEdit = {
+                        editingEmployee = emp
+                        showEmployeeDialog = true
+                    },
+                    onDelete = { deleteEmployeeTarget = emp }
+                )
             }
         }
 
@@ -1246,6 +1293,40 @@ fun AdminMenuAndRidersScreen(
                 }
             }
         }
+    }
+
+    if (showEmployeeDialog) {
+        AdminEmployeeEditorDialog(
+            initial = editingEmployee,
+            isSubmitting = isSubmitting,
+            onDismiss = { showEmployeeDialog = false },
+            onSave = { name, role, phone, salary, active, notes ->
+                onSaveEmployee(editingEmployee?.id, name, role, phone, salary, active, notes) {
+                    showEmployeeDialog = false
+                    editingEmployee = null
+                }
+            }
+        )
+    }
+
+    deleteEmployeeTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteEmployeeTarget = null },
+            title = { Text("Remove Employee?") },
+            text = { Text("Remove ${target.name} (${target.parsedRole().label}) from the cafe staff roster?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteEmployee(target.id)
+                        deleteEmployeeTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonError, contentColor = Color.White)
+                ) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteEmployeeTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if ((showAddProduct || editingProduct != null) && categories.isNotEmpty()) {
