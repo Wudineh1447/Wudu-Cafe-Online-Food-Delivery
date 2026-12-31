@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 14,
-  "latestVersionName": "2.3",
-  "apkFile": "WuduCafe-v2.3.apk",
-  "sizeLabel": "18.7 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.3.apk",
+  "latestVersionCode": 17,
+  "latestVersionName": "2.6",
+  "apkFile": "WuduCafe-v2.6.apk",
+  "sizeLabel": "18.8 MB",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.6.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v2.3.apk",
-  "releaseNotes": "Simplified staff and role management, improved live dashboard updates, faster startup, and general reliability improvements.",
+  "directUrl": "WuduCafe-v2.6.apk",
+  "releaseNotes": "Enhanced analytics and historical summaries, faster live syncing, and general performance improvements.",
   "updatedAt": "2026-12-31"
 }

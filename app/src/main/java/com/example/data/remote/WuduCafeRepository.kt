@@ -37,6 +37,7 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -49,6 +50,7 @@ class WuduCafeRepository(
 ) {
     companion object {
         const val BOOTSTRAPPED_ADMIN_EMAIL = "wudinehlakew@gmail.com"
+        const val BOOTSTRAPPED_ADMIN_REVOKED_KEY = "wudinehlakew_gmail_com"
         const val OWNER_EMAIL = "wlakew5@gmail.com"
     }
 
@@ -199,15 +201,44 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
-    fun observeIsAdminDoc(userId: String): Flow<Boolean> =
-        db.collection("admins").document(userId)
+    fun observeIsAdminDoc(userId: String): Flow<Boolean> {
+        val adminDocFlow = db.collection("admins").document(userId)
             .snapshots()
-            .map { snap -> snap.exists() || hasElevatedListAccess() }
+            .map { snap -> snap.exists() }
             .catch { error ->
                 val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
-                emit(hasElevatedListAccess())
+                emit(false)
             }
+        if (!isBootstrappedAdmin()) {
+            return adminDocFlow.map { exists -> exists || isOwner() }
+        }
+        val revokedFlow = db.collection("revoked_admins").document(BOOTSTRAPPED_ADMIN_REVOKED_KEY)
+            .snapshots()
+            .map { snap -> snap.exists() }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                emit(false)
+            }
+        return combine(adminDocFlow, revokedFlow) { hasAdminDoc, isRevoked ->
+            hasAdminDoc || isOwner() || !isRevoked
+        }
+    }
+
+    fun observeBootstrappedAdminRevoked(): Flow<Boolean> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("revoked_admins").document(BOOTSTRAPPED_ADMIN_REVOKED_KEY)
+                .snapshots()
+                .map { snap -> snap.exists() }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    emit(false)
+                }
+        )
+    }
 
     fun observeRiderProfile(userId: String): Flow<DeliveryPersonnel?> =
         db.collection("delivery_personnel").document(userId)
@@ -224,7 +255,7 @@ class WuduCafeRepository(
     // --- MENU CATALOG: CATEGORIES, PRODUCTS, PROMOTIONS ---
 
     fun observeCategories(includeInactive: Boolean): Flow<List<CafeCategory>> {
-        val query = if (includeInactive && hasElevatedListAccess()) {
+        val query = if (includeInactive) {
             db.collection("categories")
         } else {
             db.collection("categories").whereEqualTo("active", true)
@@ -243,7 +274,7 @@ class WuduCafeRepository(
     }
 
     fun observeProducts(includeInactive: Boolean): Flow<List<MenuProduct>> {
-        val query = if (includeInactive && hasElevatedListAccess()) {
+        val query = if (includeInactive) {
             db.collection("products")
         } else {
             db.collection("products").whereEqualTo("active", true)
@@ -262,7 +293,7 @@ class WuduCafeRepository(
     }
 
     fun observePromotions(includeInactive: Boolean): Flow<List<Promotion>> {
-        val query = if (includeInactive && hasElevatedListAccess()) {
+        val query = if (includeInactive) {
             db.collection("promotions")
         } else {
             db.collection("promotions").whereEqualTo("active", true)
@@ -1005,6 +1036,60 @@ class WuduCafeRepository(
                     val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
                     handleFirestoreError(fsErr ?: error, OperationType.LIST, "payments(admin)")
+                    throw error
+                }
+        )
+    }
+
+    fun observeAllOrdersForOwner(): Flow<List<Order>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("orders")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(Order::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "orders(owner)")
+                    throw error
+                }
+        )
+    }
+
+    fun observeAllPaymentsForOwner(): Flow<List<PaymentRecord>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("payments")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PaymentRecord::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "payments(owner)")
+                    throw error
+                }
+        )
+    }
+
+    fun observeAllCustomersForOwner(): Flow<List<UserProfile>> = flow {
+        requireOwner()
+        emitAll(
+            db.collection("users")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(UserProfile::class.java, ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, "users(owner)")
                     throw error
                 }
         )
@@ -1796,6 +1881,12 @@ class WuduCafeRepository(
             )
         ).await()
 
+        if (cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)) {
+            runCatching {
+                db.collection("revoked_admins").document(BOOTSTRAPPED_ADMIN_REVOKED_KEY).delete().await()
+            }
+        }
+
         runCatching {
             val userRef = db.collection("users").document(cleanUid)
             if (userRef.get().await().exists()) {
@@ -1815,21 +1906,34 @@ class WuduCafeRepository(
         Result.failure(e)
     }
 
-    suspend fun ownerRevokeAdmin(adminUid: String): Result<Unit> = try {
+    suspend fun ownerRevokeAdmin(adminUid: String, email: String = ""): Result<Unit> = try {
         requireOwner()
         val cleanUid = adminUid.trim()
-        require(cleanUid.isNotBlank()) { "Invalid admin ID." }
-        db.collection("admins").document(cleanUid).delete().await()
-        runCatching {
-            val userRef = db.collection("users").document(cleanUid)
-            if (userRef.get().await().exists()) {
-                userRef.update(
-                    mapOf(
-                        "role" to UserRole.CUSTOMER.name,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+        val cleanEmail = email.trim().lowercase()
+        val isPrimaryEmail = cleanEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+        require(cleanUid.isNotBlank() || isPrimaryEmail) { "Invalid admin ID." }
+
+        if (cleanUid.isNotBlank() && !cleanUid.startsWith("bootstrap:")) {
+            db.collection("admins").document(cleanUid).delete().await()
+            runCatching {
+                val userRef = db.collection("users").document(cleanUid)
+                if (userRef.get().await().exists()) {
+                    userRef.update(
+                        mapOf(
+                            "role" to UserRole.CUSTOMER.name,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
             }
+        }
+        if (isPrimaryEmail) {
+            db.collection("revoked_admins").document(BOOTSTRAPPED_ADMIN_REVOKED_KEY).set(
+                mapOf(
+                    "email" to BOOTSTRAPPED_ADMIN_EMAIL,
+                    "revokedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
         }
         Result.success(Unit)
     } catch (e: CancellationException) {
@@ -1863,8 +1967,6 @@ class WuduCafeRepository(
         requireOwner()
         emitAll(
             db.collection("employees")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(200)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(CafeEmployee::class.java, ServerTimestampBehavior.ESTIMATE)
@@ -1961,8 +2063,6 @@ class WuduCafeRepository(
         requireOwner()
         emitAll(
             db.collection("expenses")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(200)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(CafeExpense::class.java, ServerTimestampBehavior.ESTIMATE)
@@ -2036,8 +2136,6 @@ class WuduCafeRepository(
         requireOwner()
         emitAll(
             db.collection("incomes")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(200)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(ManualIncomeRecord::class.java, ServerTimestampBehavior.ESTIMATE)

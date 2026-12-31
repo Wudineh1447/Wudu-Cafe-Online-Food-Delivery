@@ -65,6 +65,7 @@ import com.example.data.model.ExpenseCategory
 import com.example.data.model.IncomeSource
 import com.example.data.model.ManualIncomeRecord
 import com.example.data.model.Order
+import com.example.data.model.PaymentRecord
 import com.example.data.model.UserProfile
 import com.example.ui.auth.BiometricAvailability
 import com.example.ui.components.SecurityDisplayAndUpdateSettingsCard
@@ -83,10 +84,12 @@ fun OwnerConsoleHost(
     ownerEmail: String,
     snackbarHostState: SnackbarHostState,
     ordersState: UiState<List<Order>>,
+    paymentsState: UiState<List<PaymentRecord>>,
     expensesState: UiState<List<CafeExpense>>,
     manualIncomesState: UiState<List<ManualIncomeRecord>>,
     employeesState: UiState<List<CafeEmployee>>,
     adminsState: UiState<List<AdminUserRecord>>,
+    isPrimaryAdminRevoked: Boolean,
     ridersState: UiState<List<DeliveryPersonnel>>,
     customersState: UiState<List<UserProfile>>,
     isSubmitting: Boolean,
@@ -105,7 +108,7 @@ fun OwnerConsoleHost(
     onSaveIncome: (String?, String, IncomeSource, Double, String, () -> Unit) -> Unit,
     onDeleteIncome: (String) -> Unit,
     onHireAdmin: (String, String, String, () -> Unit) -> Unit,
-    onRevokeAdmin: (String) -> Unit,
+    onRevokeAdmin: (String, String) -> Unit,
     onOpenCafeView: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -238,12 +241,14 @@ fun OwnerConsoleHost(
                     when (selectedTab) {
                         0 -> OwnerDashboardScreen(
                             ordersState = ordersState,
+                            paymentsState = paymentsState,
                             expensesState = expensesState,
                             manualIncomesState = manualIncomesState,
                             employeesState = employeesState,
                             adminsState = adminsState,
+                            isPrimaryAdminRevoked = isPrimaryAdminRevoked,
                             ridersState = ridersState,
-                            customersCount = customersCount,
+                            customersState = customersState,
                             onOpenFinance = { selectedTab = 1 },
                             onOpenStaff = { selectedTab = 2 }
                         )
@@ -260,6 +265,7 @@ fun OwnerConsoleHost(
                         2 -> OwnerStaffAndAdminsScreen(
                             adminsState = adminsState,
                             customersState = customersState,
+                            isPrimaryAdminRevoked = isPrimaryAdminRevoked,
                             isSubmitting = isSubmitting,
                             onHireAdmin = onHireAdmin,
                             onRevokeAdmin = onRevokeAdmin

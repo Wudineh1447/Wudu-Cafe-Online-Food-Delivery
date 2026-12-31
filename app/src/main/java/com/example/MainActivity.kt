@@ -899,7 +899,11 @@ fun WuduCafeConnectedHost(
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     if (isOwnerAccount && !ownerViewingCafeApp) {
+        val ownerAllOrdersState by viewModel.ownerAllOrders.collectAsStateWithLifecycle()
+        val ownerAllPaymentsState by viewModel.ownerAllPayments.collectAsStateWithLifecycle()
+        val ownerAllCustomersState by viewModel.ownerAllCustomers.collectAsStateWithLifecycle()
         val ownerAdminsState by viewModel.ownerAdmins.collectAsStateWithLifecycle()
+        val isPrimaryAdminRevoked by viewModel.isPrimaryAdminRevoked.collectAsStateWithLifecycle()
         val ownerEmployeesState by viewModel.ownerEmployees.collectAsStateWithLifecycle()
         val ownerExpensesState by viewModel.ownerExpenses.collectAsStateWithLifecycle()
         val ownerManualIncomesState by viewModel.ownerManualIncomes.collectAsStateWithLifecycle()
@@ -929,13 +933,15 @@ fun WuduCafeConnectedHost(
         OwnerConsoleHost(
             ownerEmail = Firebase.auth.currentUser?.email ?: WuduCafeRepository.OWNER_EMAIL,
             snackbarHostState = snackbarHostState,
-            ordersState = adminOrdersState,
+            ordersState = ownerAllOrdersState,
+            paymentsState = ownerAllPaymentsState,
             expensesState = ownerExpensesState,
             manualIncomesState = ownerManualIncomesState,
             employeesState = ownerEmployeesState,
             adminsState = ownerAdminsState,
+            isPrimaryAdminRevoked = isPrimaryAdminRevoked,
             ridersState = adminRidersState,
-            customersState = adminCustomersState,
+            customersState = ownerAllCustomersState,
             isSubmitting = isSubmitting,
             biometricEnabled = biometricEnabled,
             biometricAvailability = biometricAvailability,
@@ -958,7 +964,7 @@ fun WuduCafeConnectedHost(
             onHireAdmin = { uid, email, name, done ->
                 viewModel.ownerHireAdmin(uid, email, name, done)
             },
-            onRevokeAdmin = { viewModel.ownerRevokeAdmin(it) },
+            onRevokeAdmin = { uid, email -> viewModel.ownerRevokeAdmin(uid, email) },
             onOpenCafeView = { ownerViewingCafeApp = true },
             onSignOut = onSignOut
         )

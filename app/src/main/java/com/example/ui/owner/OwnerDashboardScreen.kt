@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +39,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +62,10 @@ import com.example.data.model.ManualIncomeRecord
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
 import com.example.data.model.PaymentMethod
+import com.example.data.model.PaymentRecord
 import com.example.data.model.PaymentStatus
+import com.example.data.model.UserProfile
+import com.example.data.remote.WuduCafeRepository
 import com.example.ui.components.formatEtb
 import com.example.ui.state.UiState
 import com.example.ui.theme.AdminIndigo
@@ -73,27 +81,65 @@ import com.example.ui.theme.TerracottaPrimary
 @Composable
 fun OwnerDashboardScreen(
     ordersState: UiState<List<Order>>,
+    paymentsState: UiState<List<PaymentRecord>>,
     expensesState: UiState<List<CafeExpense>>,
     manualIncomesState: UiState<List<ManualIncomeRecord>>,
     employeesState: UiState<List<CafeEmployee>>,
     adminsState: UiState<List<AdminUserRecord>>,
+    isPrimaryAdminRevoked: Boolean,
     ridersState: UiState<List<DeliveryPersonnel>>,
-    customersCount: Int,
+    customersState: UiState<List<UserProfile>>,
     onOpenFinance: () -> Unit,
     onOpenStaff: () -> Unit
 ) {
-    val orders = (ordersState as? UiState.Success)?.data.orEmpty()
-    val expenses = (expensesState as? UiState.Success)?.data.orEmpty()
-    val manualIncomes = (manualIncomesState as? UiState.Success)?.data.orEmpty()
+    var selectedPeriod by remember { mutableStateOf(OwnerStatsPeriod.ALL_TIME) }
+
+    val allOrders = (ordersState as? UiState.Success)?.data.orEmpty()
+    val allPayments = (paymentsState as? UiState.Success)?.data.orEmpty()
+    val allExpenses = (expensesState as? UiState.Success)?.data.orEmpty()
+    val allManualIncomes = (manualIncomesState as? UiState.Success)?.data.orEmpty()
     val employees = (employeesState as? UiState.Success)?.data.orEmpty()
-    val admins = (adminsState as? UiState.Success)?.data.orEmpty()
+    val rawAdmins = (adminsState as? UiState.Success)?.data.orEmpty()
     val riders = (ridersState as? UiState.Success)?.data.orEmpty()
+    val allCustomers = (customersState as? UiState.Success)?.data.orEmpty()
+    val customersCount = allCustomers.size
+
+    val adminCount = remember(rawAdmins, isPrimaryAdminRevoked) {
+        val hasPrimary = rawAdmins.any {
+            it.email.equals(WuduCafeRepository.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+        }
+        if (hasPrimary || isPrimaryAdminRevoked) rawAdmins.size else rawAdmins.size + 1
+    }
 
     val isLoading = ordersState is UiState.Loading &&
         expensesState is UiState.Loading &&
         employeesState is UiState.Loading
 
-    val metrics = remember(orders, expenses, manualIncomes, employees, admins, riders) {
+    val orders = remember(allOrders, selectedPeriod) {
+        allOrders.filter { it.createdAt.inPeriod(selectedPeriod) }
+    }
+    val payments = remember(allPayments, selectedPeriod) {
+        allPayments.filter { it.createdAt.inPeriod(selectedPeriod) }
+    }
+    val expenses = remember(allExpenses, selectedPeriod) {
+        allExpenses.filter { it.createdAt.inPeriod(selectedPeriod) }
+    }
+    val manualIncomes = remember(allManualIncomes, selectedPeriod) {
+        allManualIncomes.filter { it.createdAt.inPeriod(selectedPeriod) }
+    }
+
+    val history = remember(allOrders, allExpenses, allManualIncomes, allCustomers, orders, payments) {
+        buildOwnerHistoricalSummary(
+            allOrders = allOrders,
+            allExpenses = allExpenses,
+            allManualIncomes = allManualIncomes,
+            allCustomers = allCustomers,
+            filteredOrders = orders,
+            filteredPayments = payments
+        )
+    }
+
+    val metrics = remember(orders, expenses, manualIncomes, employees, adminCount, riders) {
         val activeOrders = orders.filter { it.parsedStatus() != OrderStatus.CANCELLED }
         val onlineIncome = activeOrders.sumOf { it.totalEtb }
         val verifiedOnlineIncome = activeOrders
@@ -107,7 +153,7 @@ fun OwnerDashboardScreen(
         val activeEmployees = employees.count { it.active }
         val monthlyPayroll = employees.filter { it.active }.sumOf { it.monthlySalaryEtb }
         val approvedRiders = riders.count { it.approved }
-        val totalHeadcount = activeEmployees + approvedRiders + admins.size
+        val totalHeadcount = activeEmployees + approvedRiders + adminCount
 
         val pendingOrders = orders.count { it.parsedStatus() == OrderStatus.PENDING }
         val activeKitchen = orders.count {
@@ -135,7 +181,7 @@ fun OwnerDashboardScreen(
             activeEmployees = activeEmployees,
             totalEmployees = employees.size,
             monthlyPayroll = monthlyPayroll,
-            adminCount = admins.size,
+            adminCount = adminCount,
             approvedRiders = approvedRiders,
             totalRiders = riders.size,
             totalHeadcount = totalHeadcount,
@@ -156,6 +202,34 @@ fun OwnerDashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OwnerStatsPeriod.entries.forEach { period ->
+                        FilterChip(
+                            selected = selectedPeriod == period,
+                            onClick = { selectedPeriod = period },
+                            label = { Text(period.label, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SaffronGold.copy(alpha = 0.25f),
+                                selectedLabelColor = SaffronGold
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("owner_period_${period.name.lowercase()}")
+                        )
+                    }
+                }
+                Text(
+                    text = "History: ${history.earliestDateLabel} → Today • ${allOrders.size} all-time orders, ${allExpenses.size} expenses, ${allManualIncomes.size} other incomes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         if (isLoading) {
             item {
                 Box(
@@ -243,7 +317,7 @@ fun OwnerDashboardScreen(
                         }
 
                         Text(
-                            text = "Online Orders: ${formatEtb(metrics.onlineIncome)} (Verified ${formatEtb(metrics.verifiedOnlineIncome)}) • Other Income: ${formatEtb(metrics.extraIncome)}",
+                            text = "Online Orders: ${formatEtb(metrics.onlineIncome)} (Verified ${formatEtb(metrics.verifiedOnlineIncome)} • Pending ${formatEtb(history.pendingPaymentAmount)}) • Other Income: ${formatEtb(metrics.extraIncome)} • Avg Order: ${formatEtb(history.avgOrderValue)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -337,20 +411,37 @@ fun OwnerDashboardScreen(
         // Order Pipeline
         item {
             SectionCard(
-                title = "Live Order Pipeline",
+                title = "Order Pipeline (${selectedPeriod.label})",
                 icon = Icons.Rounded.Storefront,
                 accent = TerracottaPrimary
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PipelineCountBox("Pending", metrics.pendingOrders, SaffronGold, Modifier.weight(1f))
-                    PipelineCountBox("Kitchen", metrics.activeKitchen, AdminIndigo, Modifier.weight(1f))
-                    PipelineCountBox("On Way", metrics.outForDelivery, RiderTeal, Modifier.weight(1f))
-                    PipelineCountBox("Done", metrics.deliveredOrders, SageSuccess, Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PipelineCountBox("Pending", metrics.pendingOrders, SaffronGold, Modifier.weight(1f))
+                        PipelineCountBox("Kitchen", metrics.activeKitchen, AdminIndigo, Modifier.weight(1f))
+                        PipelineCountBox("On Way", metrics.outForDelivery, RiderTeal, Modifier.weight(1f))
+                        PipelineCountBox("Done", metrics.deliveredOrders, SageSuccess, Modifier.weight(1f))
+                    }
+                    Text(
+                        text = "Cancelled: ${history.cancelledCount} (${formatEtb(history.cancelledValue)}) • Payments verified: ${history.verifiedPaymentsCount}/${history.totalPaymentsCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
+
+        // Monthly History (all-time up to today)
+        item {
+            OwnerMonthlyHistoryCard(rows = history.monthlyRows)
+        }
+
+        // Top Selling Items
+        item {
+            OwnerTopItemsCard(items = history.topItems, periodLabel = selectedPeriod.label)
         }
 
         // Payment Method Breakdown

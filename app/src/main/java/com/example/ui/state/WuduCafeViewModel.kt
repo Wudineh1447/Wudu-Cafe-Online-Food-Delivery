@@ -186,7 +186,7 @@ class WuduCafeViewModel(
 
     val adminCustomers: StateFlow<UiState<List<UserProfile>>> = isAdmin
         .flatMapLatest { admin ->
-            if (!admin || (!isBootstrappedAdmin && !isOwner)) flowOf(UiState.Success(emptyList()))
+            if (!admin) flowOf(UiState.Success(emptyList()))
             else repository.observeCustomersForAdmin()
                 .map<List<UserProfile>, UiState<List<UserProfile>>> { UiState.Success(it) }
                 .catch { emit(UiState.Success(emptyList())) }
@@ -203,6 +203,33 @@ class WuduCafeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Success(emptyList()))
 
     // Owner-only executive streams (strictly attached only for verified wlakew5@gmail.com)
+    val ownerAllOrders: StateFlow<UiState<List<Order>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeAllOrdersForOwner()
+            .map<List<Order>, UiState<List<Order>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load order history")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
+    val ownerAllPayments: StateFlow<UiState<List<PaymentRecord>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeAllPaymentsForOwner()
+            .map<List<PaymentRecord>, UiState<List<PaymentRecord>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load payment history")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
+    val ownerAllCustomers: StateFlow<UiState<List<UserProfile>>> = if (!isOwner) {
+        MutableStateFlow(UiState.Success(emptyList()))
+    } else {
+        repository.observeAllCustomersForOwner()
+            .map<List<UserProfile>, UiState<List<UserProfile>>> { UiState.Success(it) }
+            .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load customer history")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
     val ownerAdmins: StateFlow<UiState<List<AdminUserRecord>>> = if (!isOwner) {
         MutableStateFlow(UiState.Success(emptyList()))
     } else {
@@ -210,6 +237,14 @@ class WuduCafeViewModel(
             .map<List<AdminUserRecord>, UiState<List<AdminUserRecord>>> { UiState.Success(it) }
             .catch { emit(UiState.Error(unwrapFirestoreError(it).message ?: "Failed to load admins")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }
+
+    val isPrimaryAdminRevoked: StateFlow<Boolean> = if (!isOwner) {
+        MutableStateFlow(false)
+    } else {
+        repository.observeBootstrappedAdminRevoked()
+            .catch { emit(false) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
     }
 
     val ownerEmployees: StateFlow<UiState<List<CafeEmployee>>> = if (!isOwner) {
@@ -787,12 +822,12 @@ class WuduCafeViewModel(
         }
     }
 
-    fun ownerRevokeAdmin(adminUid: String) {
+    fun ownerRevokeAdmin(adminUid: String, email: String = "") {
         if (!isOwner) return
         viewModelScope.launch {
             _isSubmitting.value = true
-            repository.ownerRevokeAdmin(adminUid)
-                .onSuccess { _events.tryEmit("Admin access removed") }
+            repository.ownerRevokeAdmin(adminUid, email)
+                .onSuccess { _events.tryEmit("Admin removed: ${email.ifBlank { adminUid }}") }
                 .onFailure { _events.tryEmit(it.message ?: "Failed to remove admin") }
             _isSubmitting.value = false
         }

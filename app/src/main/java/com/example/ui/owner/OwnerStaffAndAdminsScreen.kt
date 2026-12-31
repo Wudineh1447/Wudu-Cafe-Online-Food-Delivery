@@ -59,15 +59,39 @@ import com.example.ui.theme.CrimsonError
 fun OwnerStaffAndAdminsScreen(
     adminsState: UiState<List<AdminUserRecord>>,
     customersState: UiState<List<UserProfile>>,
+    isPrimaryAdminRevoked: Boolean,
     isSubmitting: Boolean,
     onHireAdmin: (String, String, String, () -> Unit) -> Unit,
-    onRevokeAdmin: (String) -> Unit
+    onRevokeAdmin: (String, String) -> Unit
 ) {
     var showHireAdminDialog by remember { mutableStateOf(false) }
     var revokeAdminTarget by remember { mutableStateOf<AdminUserRecord?>(null) }
 
-    val admins = (adminsState as? UiState.Success)?.data.orEmpty()
+    val rawAdmins = (adminsState as? UiState.Success)?.data.orEmpty()
     val registeredUsers = (customersState as? UiState.Success)?.data.orEmpty()
+    val admins = remember(rawAdmins, registeredUsers, isPrimaryAdminRevoked) {
+        val hasPrimaryDoc = rawAdmins.any {
+            it.email.equals(WuduCafeRepository.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+        }
+        if (hasPrimaryDoc || isPrimaryAdminRevoked) {
+            rawAdmins
+        } else {
+            val matchedPrimaryUser = registeredUsers.firstOrNull {
+                it.email.equals(WuduCafeRepository.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+            }
+            val primaryUid = matchedPrimaryUser?.userId?.ifBlank { matchedPrimaryUser.id }.orEmpty()
+                .ifBlank { "bootstrap:primary" }
+            val primaryName = matchedPrimaryUser?.displayName?.takeIf { it.isNotBlank() } ?: "Primary Cafe Admin"
+            listOf(
+                AdminUserRecord(
+                    id = primaryUid,
+                    adminId = primaryUid,
+                    email = WuduCafeRepository.BOOTSTRAPPED_ADMIN_EMAIL,
+                    displayName = primaryName
+                )
+            ) + rawAdmins
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -98,7 +122,7 @@ fun OwnerStaffAndAdminsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Owner hires and revokes Admins only. Employees and Riders hired by Admins appear in your Overview.",
+                        text = "Owner can hire and remove (fire) any Admin. Employees and Riders hired by Admins appear in your Overview.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -169,14 +193,16 @@ fun OwnerStaffAndAdminsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (!isPrimary) {
-                            OutlinedButton(
-                                onClick = { revokeAdminTarget = admin },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text("Revoke", color = CrimsonError)
-                            }
+                        OutlinedButton(
+                            onClick = { revokeAdminTarget = admin },
+                            enabled = !isSubmitting,
+                            border = BorderStroke(1.dp, CrimsonError.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("owner_remove_admin_button")
+                        ) {
+                            Text("Remove", color = CrimsonError, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -201,16 +227,16 @@ fun OwnerStaffAndAdminsScreen(
     revokeAdminTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { revokeAdminTarget = null },
-            title = { Text("Revoke Admin Access?") },
-            text = { Text("Remove Admin privileges from ${target.displayName.ifBlank { target.email }}? Their account will revert to Customer.") },
+            title = { Text("Remove Admin Access?") },
+            text = { Text("Remove (fire) ${target.displayName.ifBlank { target.email }} (${target.email}) from Admin? Their account will immediately revert to Customer.") },
             confirmButton = {
                 Button(
                     onClick = {
-                        onRevokeAdmin(target.adminId.ifBlank { target.id })
+                        onRevokeAdmin(target.adminId.ifBlank { target.id }, target.email)
                         revokeAdminTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonError, contentColor = Color.White)
-                ) { Text("Revoke") }
+                ) { Text("Remove Admin") }
             },
             dismissButton = {
                 TextButton(onClick = { revokeAdminTarget = null }) { Text("Cancel") }
@@ -235,14 +261,16 @@ private fun HireAdminDialog(
 
     val filteredUsers = remember(registeredUsers, search, existingAdminIds) {
         val q = search.trim().lowercase()
+        if (q.isEmpty()) return@remember emptyList()
         registeredUsers
             .filter {
                 val resolvedId = it.userId.ifBlank { it.id }
-                resolvedId.isNotBlank() && resolvedId !in existingAdminIds
+                resolvedId.isNotBlank() &&
+                    resolvedId !in existingAdminIds &&
+                    !it.email.equals(WuduCafeRepository.OWNER_EMAIL, ignoreCase = true)
             }
             .filter {
-                q.isEmpty() ||
-                    it.displayName.lowercase().contains(q) ||
+                it.displayName.lowercase().contains(q) ||
                     it.email.lowercase().contains(q) ||
                     it.phone.contains(q)
             }
@@ -258,7 +286,7 @@ private fun HireAdminDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Pick a registered user below or enter their Account ID, Gmail, and Name:",
+                    text = "Search by name or email, or enter their Account ID, Gmail, and Name:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -304,7 +332,9 @@ private fun HireAdminDialog(
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    if (filteredUsers.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                    }
                 }
                 OutlinedTextField(
                     value = uid,

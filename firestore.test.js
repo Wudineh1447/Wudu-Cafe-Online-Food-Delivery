@@ -671,7 +671,22 @@ test("Owner-only controls: wlakew5@gmail.com verified manages admins, employees,
   await assertSucceeds(ownerDb.collection("incomes").get());
   await assertSucceeds(ownerDb.collection("incomes").doc("inc1").delete());
 
-  // Owner can hire and revoke an Admin
+  // Non-owners (including bootstrapped admin and customer) must NOT hire or fire admins
+  await assertFails(adminDb.collection("admins").doc(HIRED_ADMIN_UID).set({
+    adminId: HIRED_ADMIN_UID,
+    email: "rogue@wuducafe.com",
+    displayName: "Rogue Admin",
+    createdAt: now,
+  }));
+  await assertFails(adminDb.collection("admins").get());
+  await assertFails(custDb.collection("admins").doc(HIRED_ADMIN_UID).set({
+    adminId: HIRED_ADMIN_UID,
+    email: "custadmin@wuducafe.com",
+    displayName: "Fake Admin",
+    createdAt: now,
+  }));
+
+  // Owner can hire an Admin and that hired Admin gets full operational list access
   await assertSucceeds(ownerDb.collection("admins").doc(HIRED_ADMIN_UID).set({
     adminId: HIRED_ADMIN_UID,
     email: "manager@wuducafe.com",
@@ -679,7 +694,40 @@ test("Owner-only controls: wlakew5@gmail.com verified manages admins, employees,
     createdAt: now,
   }));
   await assertSucceeds(ownerDb.collection("admins").get());
+  const hiredAdminDb = testEnv.authenticatedContext(HIRED_ADMIN_UID, {
+    email: "manager@wuducafe.com",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(hiredAdminDb.collection("orders").get());
+  await assertSucceeds(hiredAdminDb.collection("payments").get());
+  await assertSucceeds(hiredAdminDb.collection("users").get());
+  await assertSucceeds(hiredAdminDb.collection("delivery_personnel").get());
+  await assertSucceeds(hiredAdminDb.collection("admin_notifications").get());
+  await assertSucceeds(hiredAdminDb.collection("employees").get());
+  // Hired admin cannot manage admins or owner finance collections
+  await assertFails(hiredAdminDb.collection("admins").get());
+  await assertFails(hiredAdminDb.collection("expenses").get());
+  await assertFails(hiredAdminDb.collection("incomes").get());
+
+  // Owner fires the hired Admin -> access revoked immediately
   await assertSucceeds(ownerDb.collection("admins").doc(HIRED_ADMIN_UID).delete());
+  await assertFails(hiredAdminDb.collection("orders").get());
+  await assertFails(hiredAdminDb.collection("employees").get());
+
+  // Owner can fire (revoke) even the initial bootstrapped admin and later re-hire them
+  await assertFails(adminDb.collection("revoked_admins").doc("wudinehlakew_gmail_com").set({
+    email: ADMIN_EMAIL,
+    revokedAt: now,
+  }));
+  await assertSucceeds(ownerDb.collection("revoked_admins").doc("wudinehlakew_gmail_com").set({
+    email: ADMIN_EMAIL,
+    revokedAt: now,
+  }));
+  await assertSucceeds(adminDb.collection("revoked_admins").doc("wudinehlakew_gmail_com").get());
+  await assertFails(adminDb.collection("orders").get());
+  await assertFails(adminDb.collection("employees").get());
+  await assertSucceeds(ownerDb.collection("revoked_admins").doc("wudinehlakew_gmail_com").delete());
+  await assertSucceeds(adminDb.collection("orders").get());
 
   // Owner can list all orders, payments, users, and riders (read-only oversight)
   await assertSucceeds(ownerDb.collection("orders").get());

@@ -34,7 +34,8 @@ service cloud.firestore {
       return isSignedIn() &&
         'email' in request.auth.token &&
         request.auth.token.email == 'wudinehlakew@gmail.com' &&
-        request.auth.token.email_verified == true;
+        request.auth.token.email_verified == true &&
+        !exists(/databases/$(database)/documents/revoked_admins/wudinehlakew_gmail_com);
     }
 
     function isOperationalAdmin() {
@@ -121,6 +122,11 @@ service cloud.firestore {
         data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
         data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRevokedAdmin(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.revokedAt is timestamp && data.revokedAt <= request.time;
     }
 
     function isValidRider(data) {
@@ -275,7 +281,7 @@ service cloud.firestore {
     // --- COLLECTION RULES ---
 
     match /users/{userId} {
-      allow list: if isSignedIn() && (request.auth.uid == userId || isBootstrappedAdmin() || isOwner());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(userId) &&
@@ -353,7 +359,7 @@ service cloud.firestore {
     }
 
     match /admin_notifications/{notificationId} {
-      allow list: if isBootstrappedAdmin() || isOwner();
+      allow list: if isAdmin();
       allow get, delete: if isAdmin() && isValidId(notificationId);
       allow create: if isSignedIn() &&
         isValidId(notificationId) &&
@@ -386,25 +392,41 @@ service cloud.firestore {
     }
 
     match /admins/{adminId} {
-      allow list: if isBootstrappedAdmin() || isOwner();
+      allow list: if isOwner();
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
-      allow create: if (isBootstrappedAdmin() || isOwner()) &&
+      allow create: if isOwner() &&
         isValidId(adminId) &&
         incoming().adminId == adminId &&
         incoming().keys().hasAll(['adminId', 'email', 'displayName', 'createdAt']) &&
         incoming().keys().hasOnly(['adminId', 'email', 'displayName', 'createdAt']) &&
         isValidAdminDoc(incoming());
-      allow update: if (isBootstrappedAdmin() || isOwner()) &&
+      allow update: if isOwner() &&
         isValidId(adminId) &&
         incoming().adminId == existing().adminId &&
         incoming().createdAt == existing().createdAt &&
         isValidAdminDoc(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName']);
-      allow delete: if (isBootstrappedAdmin() || isOwner()) && isValidId(adminId);
+      allow delete: if isOwner() && isValidId(adminId);
+    }
+
+    match /revoked_admins/{key} {
+      allow list: if isOwner();
+      allow get: if isOwner() ||
+        (isSignedIn() &&
+         key == 'wudinehlakew_gmail_com' &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'wudinehlakew@gmail.com' &&
+         request.auth.token.email_verified == true);
+      allow create, update: if isOwner() &&
+        isValidId(key) &&
+        incoming().keys().hasAll(['email', 'revokedAt']) &&
+        incoming().keys().hasOnly(['email', 'revokedAt']) &&
+        isValidRevokedAdmin(incoming());
+      allow delete: if isOwner() && isValidId(key);
     }
 
     match /delivery_personnel/{riderId} {
-      allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isBootstrappedAdmin() || isOwner());
+      allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isAdmin());
       allow get: if isSignedIn() && isValidId(riderId) && (request.auth.uid == riderId || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(riderId) &&
@@ -428,7 +450,7 @@ service cloud.firestore {
     }
 
     match /categories/{categoryId} {
-      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin() || isOwner());
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
       allow get: if isSignedIn() && isValidId(categoryId) && (resource.data.active == true || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(categoryId) &&
@@ -446,7 +468,7 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
-      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin() || isOwner());
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
       allow get: if isSignedIn() && isValidId(productId) && (resource.data.active == true || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(productId) &&
@@ -464,7 +486,7 @@ service cloud.firestore {
     }
 
     match /promotions/{promotionId} {
-      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin() || isOwner());
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
       allow get: if isSignedIn() && isValidId(promotionId) && (resource.data.active == true || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(promotionId) &&
@@ -485,8 +507,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.customerId == request.auth.uid ||
         resource.data.riderId == request.auth.uid ||
-        isBootstrappedAdmin() ||
-        isOwner() ||
+        isAdmin() ||
         (resource.data.status == 'READY_FOR_PICKUP' && request.auth.uid in resource.data.eligibleRiderUids)
       );
       allow get: if isSignedIn() && isValidId(orderId) && (
@@ -560,7 +581,7 @@ service cloud.firestore {
     }
 
     match /payments/{paymentId} {
-      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isBootstrappedAdmin() || isOwner());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
       allow get: if isSignedIn() && isValidId(paymentId) && (resource.data.customerId == request.auth.uid || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(paymentId) &&
