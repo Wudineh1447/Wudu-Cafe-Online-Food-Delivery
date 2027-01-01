@@ -274,9 +274,7 @@ fun AuthScreen(
 
     var isSignUpMode by remember(startInSignUpMode) { mutableStateOf(startInSignUpMode) }
     var fullNameInput by remember { mutableStateOf("") }
-    var phoneDigitsInput by remember {
-        mutableStateOf(appPrefs.normalizeNineDigits(appPrefs.getLastAccountPhone()))
-    }
+    var phoneDigitsInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -574,15 +572,9 @@ fun AuthScreen(
                 OutlinedTextField(
                     value = phoneDigitsInput,
                     onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }
-                        val cleaned = if (digits.startsWith("0") && digits.length > 9) {
-                            digits.drop(1)
-                        } else {
-                            digits
-                        }
-                        phoneDigitsInput = cleaned.take(9)
+                        phoneDigitsInput = sanitizeEthiopianPhoneInput(raw)
                     },
-                    placeholder = { Text("Phone Number") },
+                    placeholder = { Text("9XXXXXXXX or 7XXXXXXXX") },
                     prefix = {
                         Text(
                             text = "🇪🇹  +251 ",
@@ -602,9 +594,15 @@ fun AuthScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, end = 6.dp),
-                    horizontalArrangement = Arrangement.End
+                        .padding(top = 4.dp, start = 6.dp, end = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = "Ethio (9...) or Safaricom (7...)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AuthMutedText
+                    )
                     Text(
                         text = "${phoneDigitsInput.length}/9",
                         style = MaterialTheme.typography.labelSmall,
@@ -854,9 +852,10 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = resetPhone,
                         onValueChange = { raw ->
-                            resetPhone = raw.filter { it.isDigit() }.take(9)
+                            resetPhone = sanitizeEthiopianPhoneInput(raw)
                         },
                         label = { Text("Phone (+251)") },
+                        placeholder = { Text("9XXXXXXXX or 7XXXXXXXX") },
                         prefix = { Text("+251 ") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -968,4 +967,15 @@ fun AuthScreen(
             }
         )
     }
+}
+
+private fun sanitizeEthiopianPhoneInput(raw: String): String {
+    val digits = raw.filter { it.isDigit() }
+    val cleaned = when {
+        digits.startsWith("251") && digits.length > 3 -> digits.drop(3)
+        digits.startsWith("0") && digits.length > 1 -> digits.drop(1)
+        digits == "0" -> ""
+        else -> digits
+    }
+    return cleaned.take(9)
 }

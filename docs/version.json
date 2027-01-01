@@ -1,11 +1,11 @@
 {
-  "latestVersionCode": 19,
-  "latestVersionName": "2.8",
-  "apkFile": "WuduCafe-v2.8.apk",
-  "sizeLabel": "18.8 MB",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.8.apk",
+  "latestVersionCode": 20,
+  "latestVersionName": "2.9",
+  "apkFile": "WuduCafe-v2.9.apk",
+  "sizeLabel": "18.7 MB",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/Wudineh1447/Wudu-Cafe-Online-Food-Delivery@main/docs/WuduCafe-v2.9.apk",
   "releaseUrl": "https://github.com/Wudineh1447/Wudu-Cafe-Online-Food-Delivery/releases/download/latest/WuduCafe.apk",
-  "directUrl": "WuduCafe-v2.8.apk",
-  "releaseNotes": "Cleaner navigation, improved account separation, faster syncing, and general reliability improvements.",
+  "directUrl": "WuduCafe-v2.9.apk",
+  "releaseNotes": "Phone login field now starts empty with full Ethio Telecom (9...) and Safaricom (7...) support, plus reliability improvements.",
   "updatedAt": "2026-12-31"
 }

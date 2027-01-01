@@ -88,6 +88,9 @@ class AppPreferences(context: Context) {
         }
     }
 
+    fun isValidEthiopianNineDigits(nineDigits: String): Boolean =
+        nineDigits.length == 9 && (nineDigits.startsWith("9") || nineDigits.startsWith("7"))
+
     fun registerPhoneAccount(
         fullName: String,
         rawNineDigits: String,
@@ -98,8 +101,10 @@ class AppPreferences(context: Context) {
         if (cleanName.length < 2) {
             return Result.failure(IllegalArgumentException("Please enter your full name."))
         }
-        if (nineDigits.length != 9) {
-            return Result.failure(IllegalArgumentException("Please enter 9 phone digits after +251 (e.g. 911223344)."))
+        if (!isValidEthiopianNineDigits(nineDigits)) {
+            return Result.failure(
+                IllegalArgumentException("Please enter 9 digits starting with 9 or 7 after +251 (e.g. 911223344 or 711223344).")
+            )
         }
         if (password.length < 4) {
             return Result.failure(IllegalArgumentException("Password must be at least 4 characters."))
@@ -133,8 +138,10 @@ class AppPreferences(context: Context) {
         password: String
     ): Result<PhoneAccountRecord> {
         val nineDigits = normalizeNineDigits(rawNineDigits)
-        if (nineDigits.length != 9) {
-            return Result.failure(IllegalArgumentException("Please enter your 9-digit phone number after +251."))
+        if (!isValidEthiopianNineDigits(nineDigits)) {
+            return Result.failure(
+                IllegalArgumentException("Please enter 9 digits starting with 9 or 7 after +251 (e.g. 911223344 or 711223344).")
+            )
         }
         if (password.isEmpty()) {
             return Result.failure(IllegalArgumentException("Please enter your password."))
@@ -163,8 +170,10 @@ class AppPreferences(context: Context) {
     ): Result<Unit> {
         val nineDigits = normalizeNineDigits(rawNineDigits)
         val cleanName = fullNameVerify.trim()
-        if (nineDigits.length != 9) {
-            return Result.failure(IllegalArgumentException("Enter the 9-digit phone number."))
+        if (!isValidEthiopianNineDigits(nineDigits)) {
+            return Result.failure(
+                IllegalArgumentException("Enter 9 digits starting with 9 or 7 (Ethio Telecom or Safaricom).")
+            )
         }
         if (cleanName.isBlank()) {
             return Result.failure(IllegalArgumentException("Enter the full name used during registration."))
@@ -210,7 +219,7 @@ class AppPreferences(context: Context) {
         if (idx < 0) return null
         val existing = accounts[idx]
         val updatedName = newName.trim().ifBlank { existing.fullName }.take(80)
-        val updatedNine = normalizeNineDigits(newPhone).takeIf { it.length == 9 } ?: existing.nineDigits
+        val updatedNine = normalizeNineDigits(newPhone).takeIf { isValidEthiopianNineDigits(it) } ?: existing.nineDigits
         val updated = existing.copy(
             fullName = updatedName,
             nineDigits = updatedNine,

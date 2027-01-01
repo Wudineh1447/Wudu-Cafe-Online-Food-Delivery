@@ -1985,10 +1985,10 @@ function renderAdminPortal() {
       </div>
       <div class="card" style="margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
         <div style="min-width:0; flex:1 1 220px;">
-          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v2.8</span>)</strong>
+          <strong>📱 Android App Version Control (<span id="adminApkVersionLabel">v2.9</span>)</strong>
           <div style="font-size:0.84rem; color:var(--text-muted);">Customers, Admins &amp; Riders on older APKs automatically receive an "Update New Version" alert when a newer APK is published.</div>
         </div>
-        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe-v2.8.apk" download="WuduCafe-v2.8.apk">⬇ Latest APK (18.8 MB)</a>
+        <a id="adminDownloadApkBtn" class="btn btn-success btn-sm" href="WuduCafe-v2.9.apk" download="WuduCafe-v2.9.apk">⬇ Latest APK (18.7 MB)</a>
       </div>
       <div class="card">
         <h3>Recent Orders</h3>
