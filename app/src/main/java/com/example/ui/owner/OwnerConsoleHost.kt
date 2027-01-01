@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -109,7 +108,6 @@ fun OwnerConsoleHost(
     onDeleteIncome: (String) -> Unit,
     onHireAdmin: (String, String, String, () -> Unit) -> Unit,
     onRevokeAdmin: (String, String) -> Unit,
-    onOpenCafeView: () -> Unit,
     onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -136,36 +134,6 @@ fun OwnerConsoleHost(
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
                     ),
-                    navigationIcon = {
-                        Surface(
-                            onClick = onOpenCafeView,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .testTag("owner_open_cafe_view_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Storefront,
-                                    contentDescription = "Open cafe view",
-                                    tint = SaffronGold,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "Cafe",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    },
                     title = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -299,7 +267,7 @@ fun OwnerConsoleHost(
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
-                                                text = "Verified account: $ownerEmail. This console is invisible to Customers, Riders, and regular Admins.",
+                                                text = "Verified account: $ownerEmail. Dedicated exclusively to the Owner Console — use a different Google account for Customer, Admin, or Rider portals.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

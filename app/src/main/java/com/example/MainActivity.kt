@@ -888,7 +888,6 @@ fun WuduCafeConnectedHost(
     }
 
     val isOwnerAccount = viewModel.isOwner
-    var ownerViewingCafeApp by remember(currentUserId, isOwnerAccount) { mutableStateOf(false) }
 
     var customerTab by remember { mutableIntStateOf(0) }
     var adminTab by remember { mutableIntStateOf(0) }
@@ -898,7 +897,7 @@ fun WuduCafeConnectedHost(
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
-    if (isOwnerAccount && !ownerViewingCafeApp) {
+    if (isOwnerAccount) {
         val ownerAllOrdersState by viewModel.ownerAllOrders.collectAsStateWithLifecycle()
         val ownerAllPaymentsState by viewModel.ownerAllPayments.collectAsStateWithLifecycle()
         val ownerAllCustomersState by viewModel.ownerAllCustomers.collectAsStateWithLifecycle()
@@ -965,7 +964,6 @@ fun WuduCafeConnectedHost(
                 viewModel.ownerHireAdmin(uid, email, name, done)
             },
             onRevokeAdmin = { uid, email -> viewModel.ownerRevokeAdmin(uid, email) },
-            onOpenCafeView = { ownerViewingCafeApp = true },
             onSignOut = onSignOut
         )
         return
@@ -987,7 +985,7 @@ fun WuduCafeConnectedHost(
     }
 
     BackHandler(
-        enabled = showNotificationsSheet || showAiSheet || showCheckoutSheet || showPortalSheet || customerTab != 0 || activePortal != AppPortal.CUSTOMER || (isOwnerAccount && ownerViewingCafeApp)
+        enabled = showNotificationsSheet || showAiSheet || showCheckoutSheet || showPortalSheet || customerTab != 0 || activePortal != AppPortal.CUSTOMER
     ) {
         when {
             showNotificationsSheet -> showNotificationsSheet = false
@@ -996,7 +994,6 @@ fun WuduCafeConnectedHost(
             showPortalSheet -> showPortalSheet = false
             activePortal == AppPortal.CUSTOMER && customerTab != 0 -> customerTab = 0
             activePortal != AppPortal.CUSTOMER -> viewModel.switchPortal(AppPortal.CUSTOMER)
-            isOwnerAccount && ownerViewingCafeApp -> ownerViewingCafeApp = false
         }
     }
 
@@ -1123,26 +1120,6 @@ fun WuduCafeConnectedHost(
                                     isBlackTheme = useBlackTheme,
                                     onToggle = { onToggleTheme(!useBlackTheme) }
                                 )
-                            }
-                            if (isOwnerAccount && ownerViewingCafeApp) {
-                                Surface(
-                                    onClick = { ownerViewingCafeApp = false },
-                                    color = SaffronGold.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier
-                                        .padding(start = 2.dp)
-                                        .testTag("return_to_owner_console_button")
-                                ) {
-                                    Text(
-                                        text = "Owner",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SaffronGold,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                    )
-                                }
                             }
                         }
                     },

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.wuducafe.krmvtz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 18
-    versionName = "2.7"
+    versionCode = 19
+    versionName = "2.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
